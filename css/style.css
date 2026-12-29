@@ -272,6 +272,7 @@ body.locked .lock-screen{display:flex}
   height:32px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font-size:13px;font-weight:600;color:var(--ink-soft);
 }
 .preset:hover{background:var(--bg-soft);color:var(--ink)}
+.preset-note{margin:-8px 2px 14px;font-size:11.5px;color:var(--ink-mute);line-height:1.35}
 .btn-primary{
   width:100%;height:54px;border-radius:999px;border:0;background:linear-gradient(180deg,#c4672f,#a94f20);color:#fff;
   font-size:16.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:10px;

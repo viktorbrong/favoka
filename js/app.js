@@ -278,8 +278,11 @@
             '<div class="presets">' +
               '<button class="preset" type="button" data-qty="10">10 шт.</button>' +
               '<button class="preset" type="button" data-qty="20">20 шт.</button>' +
+              '<button class="preset" type="button" data-qty="30">30 шт.</button>' +
+              '<button class="preset" type="button" data-qty="40">40 шт.</button>' +
               '<button class="preset" type="button" data-qty="50">50 шт.</button>' +
             '</div>' +
+            '<div class="preset-note">Нажимайте несколько раз — количество сложится: 20 × 3 = 60 шт.</div>' +
             '<button class="btn-primary" id="addToCart" type="button">' +
               '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 5h2.2l2.1 10.2a2 2 0 0 0 2 1.6h6.9a2 2 0 0 0 2-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="20" r="1.5" fill="currentColor"/><circle cx="17.5" cy="20" r="1.5" fill="currentColor"/></svg>' +
               '<span id="addLabel">В корзину</span>' +
@@ -358,7 +361,13 @@
     $("#qPlus").addEventListener("click", function () { setQty(qty + 1); });
     qInput.addEventListener("input", function () { var v = parseInt(qInput.value.replace(/\D/g, ""), 10); qty = isNaN(v) ? 1 : Math.max(1, Math.min(999, v)); updateAddLabel(); });
     qInput.addEventListener("blur", function () { setQty(qty); });
-    $$(".preset").forEach(function (b) { b.addEventListener("click", function () { setQty(+b.getAttribute("data-qty")); }); });
+    $$(".preset").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var add = +b.getAttribute("data-qty");
+        // первое нажатие задаёт количество, каждое следующее — прибавляет
+        setQty(qty <= 1 ? add : qty + add);
+      });
+    });
     addBtn.addEventListener("click", function () {
       var existed = addToCart(p.slug, qty);
       showToast((existed ? "Количество обновлено: " : "В корзине: ") + p.name + " — " + qty + " шт.");
