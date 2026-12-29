@@ -68,9 +68,12 @@
   }
   function cartCount() { return state.cart.reduce(function (s, i) { return s + i.qty; }, 0); }
   function addToCart(slug, qty) {
+    // если формочка уже в корзине — количество заменяется на выбранное, а не суммируется
     var it = state.cart.filter(function (i) { return i.slug === slug; })[0];
-    if (it) it.qty = Math.min(999, it.qty + qty); else state.cart.push({ slug: slug, qty: qty });
+    var existed = !!it;
+    if (it) it.qty = qty; else state.cart.push({ slug: slug, qty: qty });
     saveCart();
+    return existed;
   }
   function setCartQty(slug, qty) {
     if (qty < 1) { state.cart = state.cart.filter(function (i) { return i.slug !== slug; }); }
@@ -357,8 +360,8 @@
     qInput.addEventListener("blur", function () { setQty(qty); });
     $$(".preset").forEach(function (b) { b.addEventListener("click", function () { setQty(+b.getAttribute("data-qty")); }); });
     addBtn.addEventListener("click", function () {
-      addToCart(p.slug, qty);
-      showToast("В корзине: " + p.name + " — " + qty + " шт.");
+      var existed = addToCart(p.slug, qty);
+      showToast((existed ? "Количество обновлено: " : "В корзине: ") + p.name + " — " + qty + " шт.");
     });
     var back = $("#backLink");
     if (back) back.addEventListener("click", function () {
