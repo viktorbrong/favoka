@@ -110,11 +110,11 @@
       '<a class="card" href="#/p/' + encodeURIComponent(p.slug) + '" data-slug="' + p.slug + '">' +
         '<div class="card-img">' +
           '<img src="' + p.imgs[0] + '" alt="' + esc(p.name) + ' — фанерная формочка для мозаики" loading="lazy" decoding="async" width="420" height="420">' +
-          '<span class="card-cat">' + esc(p.category) + '</span>' +
+          '<span class="sku-chip">Арт. ' + esc(p.sku) + '</span>' +
         '</div>' +
         '<div class="card-body">' +
           '<div class="card-name">' + esc(p.name) + '</div>' +
-          '<div class="card-meta"><span class="size">' + sizeText(p) + '</span><span class="cells">' + p.cells + ' ' + plural(p.cells, ["ячейка", "ячейки", "ячеек"]) + '</span></div>' +
+          '<div class="card-meta"><span class="size">' + sizeText(p) + '</span><span class="thick">≈ 7 мм</span></div>' +
         '</div>' +
       '</a>'
     );
@@ -137,9 +137,9 @@
       '<section class="cat-head">' +
         '<div>' +
           '<h1>Формочки для мозаики<span class="hide-sm"> и декора</span></h1>' +
-          '<p>Фигурки из натуральной фанеры 4&nbsp;мм: сверху ободок и перегородки ячеек, снизу — цельное фанерное дно. Насыпайте колотый камень или стекло — и мозаика готова.</p>' +
+          '<p>Фигурки из натуральной фанеры: сверху ободок, снизу — цельное фанерное дно. Общая толщина ≈ 7&nbsp;мм. Насыпайте колотый камень или стекло — и мозаика готова.</p>' +
         '</div>' +
-        '<span class="leaf-note"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zm0 0c2-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Фанера 4 мм · ' + PRODUCTS.length + ' форм</span>' +
+        '<span class="leaf-note"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zm0 0c2-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Фанера 4 + 4 мм · ' + PRODUCTS.length + ' форм</span>' +
       '</section>' +
       '<div class="chips" role="tablist" aria-label="Категории">' + chips.join("") + '</div>' +
       '<div class="toolbar">' +
@@ -206,7 +206,7 @@
     state.view = "product";
     state.currentSlug = slug;
     state.galleryIdx = 0;
-    document.title = p.name + " — формочка для мозаики из фанеры 4 мм | Фавока";
+    document.title = p.name + " — формочка для мозаики из фанеры, толщина ≈ 7 мм | Фавока";
     var slides = p.imgs.map(function (src, i) {
       return '<div class="slide"><img src="' + src + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[i] + '" draggable="false" width="900" height="900"></div>';
     }).join("");
@@ -243,16 +243,17 @@
           '<div class="swipe-hint"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Листайте фото влево-вправо</div>' +
         '</div>' +
         '<div class="info-col">' +
-          '<span class="cat-tag">' + esc(p.category) + '</span>' +
+          '<div class="tags-row"><span class="cat-tag">' + esc(p.category) + '</span><span class="sku-tag">Артикул: ' + esc(p.sku) + '</span></div>' +
           '<h1 class="p-title">' + esc(p.name) + '</h1>' +
-          '<p class="p-sub">Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — ободок и перегородки ячеек, нижняя — цельное фанерное дно.</p>' +
+          '<p class="p-sub">Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — ободок из фанеры, нижняя — цельное фанерное дно. Внутри — сплошная форма без перегородок.</p>' +
           '<div class="spec-list">' +
+            '<div class="spec-row"><span class="k">Артикул</span><span class="v">' + esc(p.sku) + '</span></div>' +
             '<div class="spec-row"><span class="k">Размер</span><span class="v">' + p.w + ' × ' + p.h + ' мм <small>(Ш × В)</small></span></div>' +
-            '<div class="spec-row"><span class="k">Материал</span><span class="v">Фанера 4 мм</span></div>' +
-            '<div class="spec-row"><span class="k">Верхняя часть</span><span class="v">Ободок и перегородки, 4 мм</span></div>' +
-            '<div class="spec-row"><span class="k">Дно</span><span class="v">Цельный лист фанеры 4 мм</span></div>' +
-            '<div class="spec-row"><span class="k">Ячеек</span><span class="v">' + p.cells + ' ' + plural(p.cells, ["ячейка", "ячейки", "ячеек"]) + '</span></div>' +
-            '<div class="spec-row"><span class="k">Ширина ободка</span><span class="v">≈ ' + p.rim + ' мм</span></div>' +
+            '<div class="spec-row"><span class="k">Общая толщина</span><span class="v">≈ 7 мм</span></div>' +
+            '<div class="spec-row"><span class="k">Нижняя подложка</span><span class="v">фанера ≈ 4 мм</span></div>' +
+            '<div class="spec-row"><span class="k">Верхняя часть</span><span class="v">ободок ≈ 4 мм</span></div>' +
+            '<div class="spec-row"><span class="k">Материал</span><span class="v">берёзовая фанера</span></div>' +
+            '<div class="spec-row"><span class="k">Внутренняя область</span><span class="v">сплошная, без перегородок</span></div>' +
           '</div>' +
           '<div class="buy-box">' +
             '<div class="qty-row">' +
@@ -275,9 +276,9 @@
             '<div class="buy-note"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.2v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Цена не указана: стоимость зависит от партии. Добавьте нужное количество в корзину и оформите заявку — мы свяжемся и рассчитаем заказ.</span></div>' +
           '</div>' +
           '<div class="feature-row">' +
-            '<div class="feature"><b>4 мм</b>натуральная фанера</div>' +
-            '<div class="feature"><b>' + p.cells + ' ' + plural(p.cells, ["ячейка", "ячейки", "ячеек"]) + '</b>под колотый камень</div>' +
-            '<div class="feature"><b>Дно 4 мм</b>цельная подложка</div>' +
+            '<div class="feature"><b>≈ 7 мм</b>общая толщина</div>' +
+            '<div class="feature"><b>4 + 4 мм</b>подложка и ободок</div>' +
+            '<div class="feature"><b>Без перегородок</b>сплошная форма</div>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -385,7 +386,7 @@
           '<img src="' + p.imgs[0] + '" alt="" width="64" height="64">' +
           '<div class="ci-info">' +
             '<div class="ci-name">' + esc(p.name) + '</div>' +
-            '<div class="ci-size">' + sizeText(p) + '</div>' +
+            '<div class="ci-size">Арт. ' + esc(p.sku) + ' · ' + sizeText(p) + '</div>' +
             '<div class="ci-bottom">' +
               '<div class="stepper sm">' +
                 '<button type="button" data-act="minus" aria-label="Уменьшить">−</button>' +
@@ -451,13 +452,13 @@
   function buildOrderText() {
     var lines = [];
     lines.push("Заявка с сайта «" + (CFG.brand || "Фавока") + "»");
-    lines.push("Формочки для мозаики из фанеры 4 мм");
+    lines.push("Формочки для мозаики из фанеры, общая толщина ≈ 7 мм");
     lines.push("");
     var n = 0, totalQty = 0;
     state.cart.forEach(function (i) {
       var p = BY_SLUG[i.slug]; if (!p) return;
       n++; totalQty += i.qty;
-      lines.push(n + ") " + p.name + " — " + sizeText(p) + " — " + i.qty + " шт.");
+      lines.push(n + ") Арт. " + p.sku + " · " + p.name + " — " + sizeText(p) + " — " + i.qty + " шт.");
     });
     lines.push("");
     lines.push("Итого: " + totalQty + " шт. (" + n + " " + plural(n, ["позиция", "позиции", "позиций"]) + ")");

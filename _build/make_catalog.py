@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json, os
+import numpy as np
 
 WORK = r"C:\Users\sale81\FavokaWork"
 PROJ = r"C:\Users\sale81\FavokaShop"
@@ -93,15 +94,31 @@ ITEMS = [
  ("parovozik", "u141", "Паровозик", "Транспорт"),
 ]
 
+def _transform(pts, mode):
+    arr = np.array(pts, dtype=float)
+    if mode == "rot180":
+        x0, y0 = arr.min(axis=0); x1, y1 = arr.max(axis=0)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        arr = 2 * np.array([cx, cy]) - arr
+    elif mode == "flipx":
+        x0, x1 = arr[:, 0].min(), arr[:, 0].max()
+        arr[:, 0] = x0 + x1 - arr[:, 0]
+    return np.round(arr, 2).tolist()
+
+# ориентация фигур: u187 (Кот-толстячок) был вверх ногами, u256 (Единорог) смотрел влево
+ORIENT = {"u187": "rot180", "u256": "flipx"}
+
 shapes = {s["gid"]: s for s in json.load(open(os.path.join(WORK, "unique_shapes.json"), encoding="utf-8"))}
 # copy only needed shapes
 out_shapes = {}
 items = []
 for i, (slug, gid, name, cat) in enumerate(ITEMS, 1):
     s = shapes[gid]
-    out_shapes[gid] = {"w": s["w"], "h": s["h"], "pts": s["pts"], "source": s["sources"], "fill": s["fill"]}
+    pts = _transform(s["pts"], ORIENT[gid]) if gid in ORIENT else s["pts"]
+    out_shapes[gid] = {"w": s["w"], "h": s["h"], "pts": pts, "source": s["sources"], "fill": s["fill"]}
     items.append({
         "id": i, "slug": slug, "gid": gid, "name": name, "category": cat,
+        "sku": "FV-%02d" % i,
         "w": round(s["w"]), "h": round(s["h"]),
     })
 json.dump(out_shapes, open(os.path.join(PROJ, "build", "data", "shapes.json"), "w", encoding="utf-8"), ensure_ascii=False)
