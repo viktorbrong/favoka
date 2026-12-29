@@ -16,7 +16,7 @@ for it in items:
     p["layer"] = 4          # подложка ≈ 4 мм + верхняя часть ≈ 4 мм
     products.append(p)
 
-CAT_ORDER = ["Кошки", "Собаки", "Звери", "Птицы", "Морские", "Растения", "Сказка", "Символы", "Транспорт"]
+CAT_ORDER = ["Кошки", "Собаки", "Звери", "Птицы", "Морские", "Растения", "Сказка", "Символы", "Транспорт", "Шахматы"]
 present = set(p["category"] for p in products)
 cats = [c for c in CAT_ORDER if c in present] + sorted(present - set(CAT_ORDER))
 data = {"categories": cats, "products": products}

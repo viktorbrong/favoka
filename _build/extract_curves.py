@@ -103,8 +103,19 @@ def main():
     cache = {}
     out = {}
     seg_types = {}
+    chess = json.load(open(os.path.join(DATA, "chess_pieces.json"), encoding="utf-8"))
     for item in catalog:
         gid = item["gid"]; slug = item["slug"]
+        if gid.startswith("ch_"):
+            # шахматные фигуры: внешний контур + все внутренние контуры (перегородки/окна)
+            piece = chess[slug]
+            cmds = list(piece["outer"])
+            for cv in piece["cavs"]:
+                cmds.extend(cv)
+            out[slug] = {"bw": round(piece["w"], 2), "bh": round(piece["h"], 2), "cmds": cmds, "holes": [], "src": "chess"}
+            nC = sum(1 for c in cmds if c[0] == "C"); nL = sum(1 for c in cmds if c[0] == "L")
+            print(f"{item['sku']} {slug:22s} chess  bbox {piece['w']}x{piece['h']}  C={nC} L={nL} subpaths={1 + len(piece['cavs'])}")
+            continue
         s = by_gid[gid]
         cid = s["cid"]
         if cid not in cache:

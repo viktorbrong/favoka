@@ -212,13 +212,28 @@ def shifted_union(mask, dy0, dy1, dx=0):
     return out
 
 # ------------------------------------------------------------------ geometry
-def build_geometry(pts_mm, w_mm, h_mm, seed, holes=None):
+def build_geometry(pts_mm, w_mm, h_mm, seed, holes=None, cavs_mm=None):
+    """Geometry of the mold.
+    Old figures: single contour -> rim = buffer(min(w,h)*5%, 5..10 mm), one big cavity.
+    Chess pieces: explicit multi-cavity frame (outer silhouette + inner window contours
+    taken from the drawing: rim ~4-6 mm, crossbars between windows)."""
     poly = Polygon(pts_mm).buffer(0)
     if poly.is_empty:
         raise RuntimeError("empty polygon")
     if isinstance(poly, MultiPolygon):
         poly = max(poly.geoms, key=lambda g: g.area)
     poly = poly.simplify(0.12, preserve_topology=True)
+    if cavs_mm:
+        cavs = []
+        for c in cavs_mm:
+            pc = Polygon(c).buffer(0)
+            if pc.is_empty:
+                continue
+            if isinstance(pc, MultiPolygon):
+                pc = max(pc.geoms, key=lambda g: g.area)
+            pc = pc.simplify(0.12, preserve_topology=True)
+            cavs.append(pc)
+        return {"poly": poly, "inner": None, "cavs": cavs, "rim": 0.0, "holes": holes or []}
     rim = clamp(min(w_mm, h_mm) * 0.050, 5.0, 10.0)
     inner = poly.buffer(-rim, join_style=1, quad_segs=12)
     if inner.is_empty or inner.area < 100:
@@ -226,7 +241,19 @@ def build_geometry(pts_mm, w_mm, h_mm, seed, holes=None):
         inner = poly.buffer(-rim, join_style=1, quad_segs=12)
     if isinstance(inner, MultiPolygon):
         inner = max(inner.geoms, key=lambda g: g.area)
-    return {"poly": poly, "inner": inner, "rim": rim, "holes": holes or []}
+    return {"poly": poly, "inner": inner, "cavs": [inner], "rim": rim, "holes": holes or []}
+
+def cavs_px_xf(geom, sc, ox, oy):
+    return [xf(c, sc, ox, oy) for c in geom["cavs"]]
+
+def cavs_mask_of(cavs_px):
+    m = None
+    for pts in cavs_px:
+        pm = poly_mask(pts)
+        m = pm if m is None else np.maximum(m, pm)
+    if m is None:
+        m = np.zeros((S, S), np.uint8)
+    return m
 
 # ------------------------------------------------------------------ holes (отверстия)
 def holes_px(holes, sc, ox, oy):
@@ -279,12 +306,13 @@ def draw_two_layer_side(img, outer_mask, top_col=(182, 138, 90), bot_col=(126, 8
     return img
 
 def render_mold_on_table(geom, seed, mode, bg, w_mm, h_mm):
-    """mode: 'mosaic' or 'empty'. No cells / no partitions inside."""
+    """mode: 'mosaic' or 'empty'. No cells / no partitions inside cavities."""
     sc, ox, oy = make_transform(geom["poly"], S, S * 0.66, S * 0.66, 0.50, 0.495)
     outer_px = xf(geom["poly"], sc, ox, oy)
-    inner_px = xf(geom["inner"], sc, ox, oy)
+    cavs_px = cavs_px_xf(geom, sc, ox, oy)
     outer_mask = poly_mask(outer_px)
-    inner_mask = poly_mask(inner_px)
+    cav_masks = [poly_mask(cp) for cp in cavs_px]
+    inner_mask = cavs_mask_of(cavs_px)
 
     img = bg.copy()
     # shadows
@@ -294,16 +322,17 @@ def render_mold_on_table(geom, seed, mode, bg, w_mm, h_mm):
     # glued two-layer edge
     img = draw_two_layer_side(img, outer_mask)
 
-    # top plywood layer (rim + everything outside cavity)
+    # top plywood layer (rim + everything outside cavities)
     wood = plywood_tex(S, seed + 11, base=(238, 213, 176), amp=0.085)
     img = comp_img(img, wood, outer_mask, 1.0)
 
     # cavity content
     if mode == "mosaic":
-        # chips of the same physical size (~11.5 mm) for every figure
+        # chips of the same physical size (~11.5 mm) for every cavity / figure
         chip_px = 11.5 * sc
-        field = mosaic_field(S, seed + 23, inner_px, chip_px)
-        img = comp_img(img, field, inner_mask, 1.0)
+        for k, (cp, cm) in enumerate(zip(cavs_px, cav_masks)):
+            field = mosaic_field(S, seed + 23 + k * 13, cp, chip_px)
+            img = comp_img(img, field, cm, 1.0)
     else:
         base_wood = plywood_tex(S, seed + 31, base=(226, 197, 156), amp=0.085, vertical=True)
         img = comp_img(img, base_wood, inner_mask, 1.0)
@@ -319,7 +348,8 @@ def render_mold_on_table(geom, seed, mode, bg, w_mm, h_mm):
 
     # thin engraved / bevel line at rim inner boundary
     tmp = np.zeros((S, S), np.uint8)
-    cv2.polylines(tmp, [np.round(inner_px * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
+    for cp in cavs_px:
+        cv2.polylines(tmp, [np.round(cp * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
     tf = cv2.GaussianBlur(tmp.astype(np.float32) / 255.0, (0, 0), 0.8)
     img *= (1.0 - 0.30 * tf[..., None])
 
@@ -350,9 +380,9 @@ def render_size(geom, item, seed):
 
     sc, ox, oy = make_transform(geom["poly"], S, S * 0.50, S * 0.55, 0.415, 0.485)
     outer_px = xf(geom["poly"], sc, ox, oy)
-    inner_px = xf(geom["inner"], sc, ox, oy)
+    cavs_px = cavs_px_xf(geom, sc, ox, oy)
     outer_mask = poly_mask(outer_px)
-    inner_mask = poly_mask(inner_px)
+    inner_mask = cavs_mask_of(cavs_px)
 
     img = add_shadow(img, outer_mask, 4, 10, 16, 0.22, (90, 70, 45))
 
@@ -366,11 +396,12 @@ def render_size(geom, item, seed):
     es = np.clip(1 - dist / 12.0, 0, 1)
     img *= (1 - 0.20 * (es * (inner_mask > 0))[..., None])
 
-    # outlines: outer cut + inner cavity boundary (no grid)
+    # outlines: outer cut + inner cavity boundaries (no grid)
     line_outer = np.zeros((S, S), np.uint8)
     cv2.polylines(line_outer, [np.round(outer_px * 16).astype(np.int32)], True, 255, 4, cv2.LINE_AA, shift=4)
     line_inner = np.zeros((S, S), np.uint8)
-    cv2.polylines(line_inner, [np.round(inner_px * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
+    for cp in cavs_px:
+        cv2.polylines(line_inner, [np.round(cp * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
     fo = cv2.GaussianBlur(line_outer.astype(np.float32) / 255.0, (0, 0), 0.5)
     fi = cv2.GaussianBlur(line_inner.astype(np.float32) / 255.0, (0, 0), 0.5)
     ink_col = np.array([104, 74, 46], np.float32)
@@ -509,10 +540,10 @@ def render_back(geom, item, seed):
     img = draw_two_layer_side(img, outer_mask, top_col=(186, 146, 98), bot_col=(150, 112, 72))
     wood = plywood_tex(S, seed + 53, base=(238, 213, 175), amp=0.08)
     img = comp_img(img, wood, outer_mask, 1.0)
-    # engraved line showing where the back of the rim is (decorative)
-    rim_px = xf(geom["inner"], sc, ox, oy)
+    # engraved line showing where the back of the rim / crossbars is (decorative)
     tmp = np.zeros((S, S), np.uint8)
-    cv2.polylines(tmp, [np.round(rim_px * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
+    for rim_px in cavs_px_xf(geom, sc, ox, oy):
+        cv2.polylines(tmp, [np.round(rim_px * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
     tf = cv2.GaussianBlur(tmp.astype(np.float32) / 255.0, (0, 0), 0.8)
     img *= (1.0 - 0.22 * tf[..., None])
     ol = np.zeros((S, S), np.uint8)
@@ -547,7 +578,7 @@ def save_webp(arr, path, quality=86):
 def render_item(item, shape):
     slug = item["slug"]
     seed = seed_of(slug)
-    geom = build_geometry(shape["pts"], shape["w"], shape["h"], seed, shape.get("holes"))
+    geom = build_geometry(shape["pts"], shape["w"], shape["h"], seed, shape.get("holes"), shape.get("cavs"))
     out = os.path.join(OUTDIR, slug)
     os.makedirs(out, exist_ok=True)
     t0 = time.time()

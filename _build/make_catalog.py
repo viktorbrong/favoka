@@ -95,7 +95,13 @@ ITEMS = [
 ]
 
 # удалённые позиции (номера артикулов не сдвигаются!)
-DELETED = {"u083", "u322", "u257", "u258"}   # FV-35, FV-61, FV-66, FV-67
+DELETED = {
+    "u083", "u322", "u257", "u258",   # FV-35, FV-61, FV-66, FV-67
+    "u235", "u220", "u178", "u240", "u241", "u378", "u204", "u276", "u269", "u131",
+    # FV-10 Динозаврик, FV-13 Белка, FV-29 Пингвин, FV-31 Орёл, FV-36 Кит,
+    # FV-39 Дельфинчик, FV-41 Черепашка, FV-54 Цветок с листьями,
+    # FV-56 Ангел со звездой, FV-75 Фургончик
+}
 
 # поворот / отражение фигуры
 ORIENT = {"u187": "rot180", "u256": "flipx", "u242": "rot180", "u276": "rot180"}
@@ -134,6 +140,35 @@ for i, (slug, gid, name, cat) in enumerate(ITEMS, 1):
         "sku": "FV-%02d" % i,
         "w": int(round(w)), "h": int(round(h)),
     })
+
+# ---- шахматные фигуры (FV-77..FV-82): 4 из CDR «ферзи.cdr» + Ладья и Пешка в том же стиле ----
+CHESS = [
+    ("korol",  "ch_korol",  "Король", "Шахматы"),
+    ("ferz",   "ch_ferz",   "Ферзь",  "Шахматы"),
+    ("slon",   "ch_slon",   "Слон",   "Шахматы"),
+    ("kon",    "ch_kon",    "Конь",   "Шахматы"),
+    ("ladya",  "ch_ladya",  "Ладья",  "Шахматы"),
+    ("peshka", "ch_peshka", "Пешка",  "Шахматы"),
+]
+chess_meta = {}
+chess_path = os.path.join(PROJ, "build", "data", "chess_pieces.json")
+if os.path.exists(chess_path):
+    cp = json.load(open(chess_path, encoding="utf-8"))
+    for i, (slug, gid, name, cat) in enumerate(CHESS, len(ITEMS) + 1):
+        c = cp[slug]
+        out_shapes[gid] = {
+            "w": round(c["w"], 1), "h": round(c["h"], 1),
+            "pts": c["pts"], "cavs": c["cavs_pts"],
+            "source": {"chess": 1}, "fill": 0.6,
+        }
+        items.append({
+            "id": i, "slug": slug, "gid": gid, "name": name, "category": cat,
+            "sku": "FV-%02d" % i,
+            "w": int(round(c["w"])), "h": int(round(c["h"])),
+        })
+        chess_meta[slug] = {"gid": gid, "w": c["w"], "h": c["h"]}
+    json.dump(chess_meta, open(os.path.join(PROJ, "build", "data", "chess_meta.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
 json.dump(out_shapes, open(os.path.join(PROJ, "build", "data", "shapes.json"), "w", encoding="utf-8"), ensure_ascii=False)
 json.dump(items, open(os.path.join(PROJ, "build", "data", "catalog.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("items", len(items), "shapes", len(out_shapes))

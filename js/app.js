@@ -236,15 +236,18 @@
       });
     }
 
-    var pSub = "Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — ободок из фанеры, нижняя — цельное фанерное дно. Внутри — сплошная форма без перегородок.";
+    var isChess = p.category === "Шахматы";
+    var pSub = isChess
+      ? "Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — фигурная рамка из фанеры с перегородками (несколько окон), нижняя — цельное фанерное дно. Камень насыпается в каждое окно."
+      : "Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — ободок из фанеры, нижняя — цельное фанерное дно. Внутри — сплошная форма без перегородок.";
     var specHTML =
       '<div class="spec-row"><span class="k">Артикул</span><span class="v">' + esc(p.sku) + '</span></div>' +
       '<div class="spec-row"><span class="k">Размер</span><span class="v">' + p.w + ' × ' + p.h + ' мм <small>(Ш × В)</small></span></div>' +
       '<div class="spec-row"><span class="k">Общая толщина</span><span class="v">≈ 7 мм</span></div>' +
       '<div class="spec-row"><span class="k">Нижняя подложка</span><span class="v">фанера ≈ 4 мм</span></div>' +
-      '<div class="spec-row"><span class="k">Верхняя часть</span><span class="v">ободок ≈ 4 мм</span></div>' +
+      '<div class="spec-row"><span class="k">Верхняя часть</span><span class="v">' + (isChess ? 'фигурная рамка с перегородками ≈ 4 мм' : 'ободок ≈ 4 мм') + '</span></div>' +
       '<div class="spec-row"><span class="k">Материал</span><span class="v">берёзовая фанера</span></div>' +
-      '<div class="spec-row"><span class="k">Внутренняя область</span><span class="v">сплошная, без перегородок</span></div>';
+      '<div class="spec-row"><span class="k">Внутренняя область</span><span class="v">' + (isChess ? 'несколько окон (основание, ножка, воротничок и др.)' : 'сплошная, без перегородок') + '</span></div>';
     var buyNoteHTML = '<div class="buy-note"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.2v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Цена не указана: стоимость зависит от партии. Добавьте нужное количество в корзину и оформите заявку — мы свяжемся и рассчитаем заказ.</span></div>';
 
     $("#app").innerHTML =
