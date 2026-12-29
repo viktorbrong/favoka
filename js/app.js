@@ -613,6 +613,28 @@
     });
   }
 
+  function sendViaRelay(cart, comment) {
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = setTimeout(function () { try { if (ctrl) ctrl.abort(); } catch (e) {} }, 15000);
+    var payload = {
+      items: cart.map(function (i) { return { slug: i.slug, qty: i.qty }; }),
+      comment: comment || ""
+    };
+    return fetch(CFG.relayUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (r) {
+      return r.json().then(function (d) { return d; }, function () { return {}; });
+    }).then(function (d) {
+      clearTimeout(timer);
+      if (d && d.sent && d.ok) return "sent";
+      if (d && d.error) state.relayError = String(d.error);
+      return "failed";
+    }, function () { clearTimeout(timer); return "failed"; });
+  }
+
   function downloadPdf() {
     if (!state.pdfBlob) return;
     var url = URL.createObjectURL(state.pdfBlob);
@@ -633,6 +655,7 @@
       var pdf = buildOrderPDF(cartSnapshot, assets);
       state.pdfBlob = pdf.blob;
       state.pdfName = pdf.filename;
+      if (CFG.relayUrl) return sendViaRelay(cartSnapshot, state.draft.comment);
       return sendPdfToTelegram(pdf.blob, pdf.filename, state.orderText);
     }).then(function (status) {
       state.pdfStatus = status;
