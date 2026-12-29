@@ -1,0 +1,686 @@
+[
+ {
+  "id": 1,
+  "slug": "kot-zavytok",
+  "gid": "u188",
+  "name": "Кот с хвостом-завитком",
+  "category": "Кошки",
+  "w": 139,
+  "h": 180
+ },
+ {
+  "id": 2,
+  "slug": "kot-siluet",
+  "gid": "u221",
+  "name": "Кот-силуэт",
+  "category": "Кошки",
+  "w": 119,
+  "h": 167
+ },
+ {
+  "id": 3,
+  "slug": "kot-tolstyachok",
+  "gid": "u187",
+  "name": "Кот-толстячок",
+  "category": "Кошки",
+  "w": 142,
+  "h": 185
+ },
+ {
+  "id": 4,
+  "slug": "kotik",
+  "gid": "u268",
+  "name": "Котик",
+  "category": "Кошки",
+  "w": 108,
+  "h": 150
+ },
+ {
+  "id": 5,
+  "slug": "kotyonok",
+  "gid": "u510",
+  "name": "Котёнок",
+  "category": "Кошки",
+  "w": 72,
+  "h": 65
+ },
+ {
+  "id": 6,
+  "slug": "kot-neposeda",
+  "gid": "u406",
+  "name": "Кот-непоседа",
+  "category": "Кошки",
+  "w": 102,
+  "h": 140
+ },
+ {
+  "id": 7,
+  "slug": "shchenok",
+  "gid": "u267",
+  "name": "Щенок",
+  "category": "Собаки",
+  "w": 150,
+  "h": 150
+ },
+ {
+  "id": 8,
+  "slug": "sobaka-sidyashchaya",
+  "gid": "u279",
+  "name": "Собака сидящая",
+  "category": "Собаки",
+  "w": 162,
+  "h": 184
+ },
+ {
+  "id": 9,
+  "slug": "sobaka-drug",
+  "gid": "u195",
+  "name": "Собака-друг",
+  "category": "Собаки",
+  "w": 185,
+  "h": 134
+ },
+ {
+  "id": 10,
+  "slug": "sobachka",
+  "gid": "u235",
+  "name": "Собачка",
+  "category": "Собаки",
+  "w": 113,
+  "h": 170
+ },
+ {
+  "id": 11,
+  "slug": "zayats",
+  "gid": "u162",
+  "name": "Заяц",
+  "category": "Звери",
+  "w": 187,
+  "h": 166
+ },
+ {
+  "id": 12,
+  "slug": "krolik",
+  "gid": "u275",
+  "name": "Кролик",
+  "category": "Звери",
+  "w": 123,
+  "h": 150
+ },
+ {
+  "id": 13,
+  "slug": "belka",
+  "gid": "u220",
+  "name": "Белка",
+  "category": "Звери",
+  "w": 132,
+  "h": 163
+ },
+ {
+  "id": 14,
+  "slug": "yozhik",
+  "gid": "u309",
+  "name": "Ёжик",
+  "category": "Звери",
+  "w": 160,
+  "h": 112
+ },
+ {
+  "id": 15,
+  "slug": "myshka",
+  "gid": "u312",
+  "name": "Мышка",
+  "category": "Звери",
+  "w": 142,
+  "h": 138
+ },
+ {
+  "id": 16,
+  "slug": "mishka",
+  "gid": "u227",
+  "name": "Мишка",
+  "category": "Звери",
+  "w": 129,
+  "h": 150
+ },
+ {
+  "id": 17,
+  "slug": "medvezhonok",
+  "gid": "u453",
+  "name": "Медвежонок",
+  "category": "Звери",
+  "w": 86,
+  "h": 74
+ },
+ {
+  "id": 18,
+  "slug": "edinorog",
+  "gid": "u256",
+  "name": "Единорог",
+  "category": "Звери",
+  "w": 165,
+  "h": 150
+ },
+ {
+  "id": 19,
+  "slug": "olenyonok",
+  "gid": "u472",
+  "name": "Оленёнок",
+  "category": "Звери",
+  "w": 117,
+  "h": 116
+ },
+ {
+  "id": 20,
+  "slug": "zhiraf",
+  "gid": "u355",
+  "name": "Жираф",
+  "category": "Звери",
+  "w": 98,
+  "h": 170
+ },
+ {
+  "id": 21,
+  "slug": "dinozavr",
+  "gid": "u340",
+  "name": "Динозавр",
+  "category": "Звери",
+  "w": 170,
+  "h": 105
+ },
+ {
+  "id": 22,
+  "slug": "dinozavrik",
+  "gid": "u174",
+  "name": "Динозаврик",
+  "category": "Звери",
+  "w": 132,
+  "h": 178
+ },
+ {
+  "id": 23,
+  "slug": "loshadka",
+  "gid": "u236",
+  "name": "Лошадка",
+  "category": "Звери",
+  "w": 140,
+  "h": 180
+ },
+ {
+  "id": 24,
+  "slug": "loshadka-kachalka",
+  "gid": "u185",
+  "name": "Лошадка-качалка",
+  "category": "Звери",
+  "w": 190,
+  "h": 202
+ },
+ {
+  "id": 25,
+  "slug": "kurochka",
+  "gid": "u273",
+  "name": "Курочка",
+  "category": "Птицы",
+  "w": 171,
+  "h": 150
+ },
+ {
+  "id": 26,
+  "slug": "petushok",
+  "gid": "u297",
+  "name": "Петушок",
+  "category": "Птицы",
+  "w": 129,
+  "h": 170
+ },
+ {
+  "id": 27,
+  "slug": "utochka",
+  "gid": "u270",
+  "name": "Уточка",
+  "category": "Птицы",
+  "w": 150,
+  "h": 139
+ },
+ {
+  "id": 28,
+  "slug": "lebed",
+  "gid": "u210",
+  "name": "Лебедь",
+  "category": "Птицы",
+  "w": 173,
+  "h": 180
+ },
+ {
+  "id": 29,
+  "slug": "pingvin",
+  "gid": "u178",
+  "name": "Пингвин",
+  "category": "Птицы",
+  "w": 168,
+  "h": 170
+ },
+ {
+  "id": 30,
+  "slug": "sova",
+  "gid": "u186",
+  "name": "Сова",
+  "category": "Птицы",
+  "w": 163,
+  "h": 141
+ },
+ {
+  "id": 31,
+  "slug": "oryol",
+  "gid": "u240",
+  "name": "Орёл",
+  "category": "Птицы",
+  "w": 210,
+  "h": 147
+ },
+ {
+  "id": 32,
+  "slug": "osminog",
+  "gid": "u104",
+  "name": "Осьминог",
+  "category": "Морские",
+  "w": 264,
+  "h": 261
+ },
+ {
+  "id": 33,
+  "slug": "kalmar",
+  "gid": "u132",
+  "name": "Кальмар",
+  "category": "Морские",
+  "w": 242,
+  "h": 298
+ },
+ {
+  "id": 34,
+  "slug": "krab",
+  "gid": "u111",
+  "name": "Краб",
+  "category": "Морские",
+  "w": 300,
+  "h": 250
+ },
+ {
+  "id": 35,
+  "slug": "ryba",
+  "gid": "u083",
+  "name": "Рыба",
+  "category": "Морские",
+  "w": 287,
+  "h": 198
+ },
+ {
+  "id": 36,
+  "slug": "kit",
+  "gid": "u241",
+  "name": "Кит",
+  "category": "Морские",
+  "w": 220,
+  "h": 103
+ },
+ {
+  "id": 37,
+  "slug": "kashalot",
+  "gid": "u242",
+  "name": "Кашалот",
+  "category": "Морские",
+  "w": 211,
+  "h": 122
+ },
+ {
+  "id": 38,
+  "slug": "delfin",
+  "gid": "u192",
+  "name": "Дельфин",
+  "category": "Морские",
+  "w": 181,
+  "h": 201
+ },
+ {
+  "id": 39,
+  "slug": "delfinenok",
+  "gid": "u378",
+  "name": "Дельфинчик",
+  "category": "Морские",
+  "w": 200,
+  "h": 99
+ },
+ {
+  "id": 40,
+  "slug": "cherepakha",
+  "gid": "u289",
+  "name": "Черепаха",
+  "category": "Морские",
+  "w": 144,
+  "h": 163
+ },
+ {
+  "id": 41,
+  "slug": "cherepashka",
+  "gid": "u204",
+  "name": "Черепашка",
+  "category": "Морские",
+  "w": 124,
+  "h": 170
+ },
+ {
+  "id": 42,
+  "slug": "morskaya-zvezda",
+  "gid": "u145",
+  "name": "Морская звезда",
+  "category": "Морские",
+  "w": 256,
+  "h": 207
+ },
+ {
+  "id": 43,
+  "slug": "morskoy-konyok",
+  "gid": "u205",
+  "name": "Морской конёк",
+  "category": "Морские",
+  "w": 136,
+  "h": 175
+ },
+ {
+  "id": 44,
+  "slug": "klenovyy-list",
+  "gid": "u155",
+  "name": "Кленовый лист",
+  "category": "Растения",
+  "w": 200,
+  "h": 164
+ },
+ {
+  "id": 45,
+  "slug": "dubovyy-list",
+  "gid": "u207",
+  "name": "Дубовый лист",
+  "category": "Растения",
+  "w": 125,
+  "h": 185
+ },
+ {
+  "id": 46,
+  "slug": "yabloko",
+  "gid": "u184",
+  "name": "Яблоко",
+  "category": "Растения",
+  "w": 137,
+  "h": 176
+ },
+ {
+  "id": 47,
+  "slug": "grusha",
+  "gid": "u197",
+  "name": "Груша",
+  "category": "Растения",
+  "w": 121,
+  "h": 180
+ },
+ {
+  "id": 48,
+  "slug": "kaktus",
+  "gid": "u323",
+  "name": "Кактус",
+  "category": "Растения",
+  "w": 131,
+  "h": 197
+ },
+ {
+  "id": 49,
+  "slug": "derevo-v-gorshke",
+  "gid": "u215",
+  "name": "Дерево в горшке",
+  "category": "Растения",
+  "w": 121,
+  "h": 176
+ },
+ {
+  "id": 50,
+  "slug": "tyulpan",
+  "gid": "u343",
+  "name": "Тюльпан",
+  "category": "Растения",
+  "w": 91,
+  "h": 229
+ },
+ {
+  "id": 51,
+  "slug": "tyulpan-izognutyy",
+  "gid": "u356",
+  "name": "Тюльпан изогнутый",
+  "category": "Растения",
+  "w": 106,
+  "h": 230
+ },
+ {
+  "id": 52,
+  "slug": "tsvetok",
+  "gid": "u398",
+  "name": "Цветок",
+  "category": "Растения",
+  "w": 100,
+  "h": 100
+ },
+ {
+  "id": 53,
+  "slug": "palma",
+  "gid": "u243",
+  "name": "Пальма",
+  "category": "Растения",
+  "w": 150,
+  "h": 131
+ },
+ {
+  "id": 54,
+  "slug": "tsvetok-s-listyami",
+  "gid": "u276",
+  "name": "Цветок с листьями",
+  "category": "Растения",
+  "w": 113,
+  "h": 170
+ },
+ {
+  "id": 55,
+  "slug": "angel",
+  "gid": "u183",
+  "name": "Ангел",
+  "category": "Сказка",
+  "w": 180,
+  "h": 149
+ },
+ {
+  "id": 56,
+  "slug": "angel-so-zvezdoy",
+  "gid": "u269",
+  "name": "Ангел со звездой",
+  "category": "Сказка",
+  "w": 153,
+  "h": 170
+ },
+ {
+  "id": 57,
+  "slug": "pryanichnyy-chelovechek",
+  "gid": "u313",
+  "name": "Пряничный человечек",
+  "category": "Сказка",
+  "w": 120,
+  "h": 155
+ },
+ {
+  "id": 58,
+  "slug": "snegovik",
+  "gid": "u354",
+  "name": "Снеговик",
+  "category": "Сказка",
+  "w": 88,
+  "h": 150
+ },
+ {
+  "id": 59,
+  "slug": "kolokolchik",
+  "gid": "u151",
+  "name": "Колокольчик",
+  "category": "Сказка",
+  "w": 185,
+  "h": 186
+ },
+ {
+  "id": 60,
+  "slug": "yolochka",
+  "gid": "u371",
+  "name": "Ёлочка",
+  "category": "Сказка",
+  "w": 120,
+  "h": 146
+ },
+ {
+  "id": 61,
+  "slug": "domik",
+  "gid": "u322",
+  "name": "Домик",
+  "category": "Сказка",
+  "w": 114,
+  "h": 126
+ },
+ {
+  "id": 62,
+  "slug": "skazochnyy-domik",
+  "gid": "u380",
+  "name": "Сказочный домик",
+  "category": "Сказка",
+  "w": 97,
+  "h": 138
+ },
+ {
+  "id": 63,
+  "slug": "sneginka",
+  "gid": "u153",
+  "name": "Снежинка",
+  "category": "Сказка",
+  "w": 179,
+  "h": 180
+ },
+ {
+  "id": 64,
+  "slug": "babochka",
+  "gid": "u148",
+  "name": "Бабочка",
+  "category": "Сказка",
+  "w": 202,
+  "h": 150
+ },
+ {
+  "id": 65,
+  "slug": "strekoza",
+  "gid": "u171",
+  "name": "Стрекоза",
+  "category": "Сказка",
+  "w": 200,
+  "h": 200
+ },
+ {
+  "id": 66,
+  "slug": "drakon",
+  "gid": "u257",
+  "name": "Дракон",
+  "category": "Сказка",
+  "w": 161,
+  "h": 158
+ },
+ {
+  "id": 67,
+  "slug": "drakonchik",
+  "gid": "u258",
+  "name": "Дракончик",
+  "category": "Сказка",
+  "w": 186,
+  "h": 158
+ },
+ {
+  "id": 68,
+  "slug": "zmeyka-i-kubok",
+  "gid": "u261",
+  "name": "Змейка и кубок",
+  "category": "Сказка",
+  "w": 136,
+  "h": 210
+ },
+ {
+  "id": 69,
+  "slug": "angel-khranitel",
+  "gid": "u090",
+  "name": "Ангел-хранитель",
+  "category": "Сказка",
+  "w": 276,
+  "h": 229
+ },
+ {
+  "id": 70,
+  "slug": "serdtse",
+  "gid": "u417",
+  "name": "Сердце",
+  "category": "Символы",
+  "w": 100,
+  "h": 107
+ },
+ {
+  "id": 71,
+  "slug": "zvezda",
+  "gid": "u419",
+  "name": "Звезда",
+  "category": "Символы",
+  "w": 120,
+  "h": 114
+ },
+ {
+  "id": 72,
+  "slug": "rukavichka",
+  "gid": "u303",
+  "name": "Рукавичка",
+  "category": "Символы",
+  "w": 96,
+  "h": 150
+ },
+ {
+  "id": 73,
+  "slug": "yakor",
+  "gid": "u393",
+  "name": "Якорь",
+  "category": "Символы",
+  "w": 135,
+  "h": 150
+ },
+ {
+  "id": 74,
+  "slug": "mashinka",
+  "gid": "u387",
+  "name": "Машинка",
+  "category": "Транспорт",
+  "w": 151,
+  "h": 83
+ },
+ {
+  "id": 75,
+  "slug": "furgonchik",
+  "gid": "u131",
+  "name": "Фургончик",
+  "category": "Транспорт",
+  "w": 173,
+  "h": 163
+ },
+ {
+  "id": 76,
+  "slug": "parovozik",
+  "gid": "u141",
+  "name": "Паровозик",
+  "category": "Транспорт",
+  "w": 193,
+  "h": 148
+ }
+]
