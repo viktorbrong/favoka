@@ -534,102 +534,55 @@
   function buildOrderPDF(cart, assets) {
     var JsPDF = window.jspdf.jsPDF;
     var shapes = window.FAVOKA_SHAPES || {};
-    var M = 14;      // поля страницы, мм
-    var GX = 12;     // расстояние между фигурами по горизонтали, мм
-    var GY = 10;     // расстояние между рядами, мм
-    var CAP = 20;    // подпись под фигурой, мм
-    // собираем позиции (1:1 мм, точные кривые из CDR)
-    var items = [];
+    var doc = null;
+    var M = 14;    // поля страницы, мм
+    var CAP = 30;  // место под подпись, мм
     cart.forEach(function (it) {
       var p = BY_SLUG[it.slug], sh = shapes[it.slug];
       if (!p || !sh || !sh.cmds || sh.cmds.length < 3) return;
-      items.push({ p: p, sh: sh, qty: it.qty, w: sh.w, h: sh.h });
-    });
-    if (!items.length) throw new Error("Пустой заказ");
-
-    // ширина страницы: не меньше A4, но большие фигуры (до 300 мм) входят целиком
-    var maxW = 0;
-    items.forEach(function (o) { if (o.w > maxW) maxW = o.w; });
-    var pageW = Math.max(210, Math.ceil(maxW + 2 * M + 12));
-    var usable = pageW - 2 * M;
-
-    // раскладка по рядам (shelf packing)
-    var rows = [], cur = [], curW = 0;
-    items.forEach(function (o) {
-      var add = (cur.length ? GX : 0) + o.w;
-      if (cur.length && curW + add > usable + 0.01) {
-        rows.push({ items: cur, width: curW });
-        cur = []; curW = 0; add = o.w;
-      }
-      cur.push(o); curW += add;
-    });
-    if (cur.length) rows.push({ items: cur, width: curW });
-    rows.forEach(function (r) {
-      var maxH = 0;
-      r.items.forEach(function (o) { if (o.h > maxH) maxH = o.h; });
-      r.height = maxH + CAP;
-    });
-
-    // одна страница; только если заказ гигантский (>4800 мм высоты) — делим на страницы
-    var MAX_H = 4800;
-    var pages = [], pageRows = [], pageH = M;
-    rows.forEach(function (r) {
-      var addH = r.height + (pageRows.length ? GY : 0);
-      if (pageRows.length && pageH + addH + M > MAX_H) {
-        pages.push({ rows: pageRows, height: pageH + M });
-        pageRows = []; pageH = M; addH = r.height;
-      }
-      pageRows.push(r); pageH += addH;
-    });
-    if (pageRows.length) pages.push({ rows: pageRows, height: pageH + M });
-
-    var doc = null;
-    pages.forEach(function (pg) {
-      var fmt = [pageW, Math.ceil(pg.height)];
-      var orient = pageW >= fmt[1] ? "landscape" : "portrait";
+      // своя страница под каждую фигурку, масштаб 1:1 в миллиметрах
+      var w = sh.w, h = sh.h;
+      var pageW = Math.max(120, Math.ceil(w + 2 * M + 10));
+      var pageH = Math.ceil(M + h + CAP + M);
+      var fmt = [pageW, pageH];
+      var orient = pageW >= pageH ? "landscape" : "portrait";
       if (!doc) {
         doc = new JsPDF({ unit: "mm", format: fmt, orientation: orient, compress: true });
         addPdfFonts(doc, assets);
       } else {
         doc.addPage(fmt, orient);
       }
-      var y = M;
-      pg.rows.forEach(function (r) {
-        var x = M + Math.max(0, (usable - r.width) / 2); // ряд по центру страницы
-        r.items.forEach(function (o) {
-          var ox = x, oy = y;
-          // контур фигуры: чёрная обводка без заливки, замкнутый путь (кривые Безье)
-          doc.setDrawColor(0, 0, 0);
-          doc.setLineWidth(0.25);
-          doc.setLineJoin("round");
-          doc.setLineCap("round");
-          var path = [], cmds = o.sh.cmds;
-          for (var q = 0; q < cmds.length; q++) {
-            var c = cmds[q], op = c[0];
-            if (op === "M") path.push({ op: "m", c: [ox + c[1], oy + c[2]] });
-            else if (op === "L") path.push({ op: "l", c: [ox + c[1], oy + c[2]] });
-            else if (op === "C") path.push({ op: "c", c: [ox + c[1], oy + c[2], ox + c[3], oy + c[4], ox + c[5], oy + c[6]] });
-            else if (op === "Z") path.push({ op: "h" });
-          }
-          doc.path(path);
-          doc.stroke();
-          var holes = o.sh.holes || [];
-          for (var j = 0; j < holes.length; j++) doc.circle(ox + holes[j].x, oy + holes[j].y, holes[j].r, "S");
-          // подпись под фигурой: количество и артикул
-          var cx = ox + o.w / 2, by = oy + o.h;
-          doc.setTextColor(0, 0, 0);
-          doc.setFont("PTSans", "bold");
-          doc.setFontSize(19);
-          doc.text(o.qty + " шт.", cx, by + 9.5, { align: "center" });
-          doc.setFont("PTSans", "normal");
-          doc.setFontSize(8.5);
-          doc.text(o.p.sku + " · " + o.p.name + " · " + o.p.w + " × " + o.p.h + " мм", cx, by + 15.5, { align: "center" });
-          x += o.w + GX;
-        });
-        y += r.height + GY;
-      });
+      var ox = (pageW - w) / 2;  // 1:1 по центру страницы
+      var oy = M;
+      // контур фигуры: чёрная обводка без заливки, замкнутый векторный путь (кривые Безье из CDR)
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.25);
+      doc.setLineJoin("round");
+      doc.setLineCap("round");
+      var path = [], cmds = sh.cmds;
+      for (var q = 0; q < cmds.length; q++) {
+        var c = cmds[q], op = c[0];
+        if (op === "M") path.push({ op: "m", c: [ox + c[1], oy + c[2]] });
+        else if (op === "L") path.push({ op: "l", c: [ox + c[1], oy + c[2]] });
+        else if (op === "C") path.push({ op: "c", c: [ox + c[1], oy + c[2], ox + c[3], oy + c[4], ox + c[5], oy + c[6]] });
+        else if (op === "Z") path.push({ op: "h" });
+      }
+      doc.path(path);
+      doc.stroke();
+      // отверстия (например, в шарике домика) — тоже контуром
+      var holes = sh.holes || [];
+      for (var j = 0; j < holes.length; j++) doc.circle(ox + holes[j].x, oy + holes[j].y, holes[j].r, "S");
+      // подпись под фигурой: количество и артикул
+      var capY = M + h + 12;
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("PTSans", "bold");
+      doc.setFontSize(24);
+      doc.text(it.qty + " шт.", pageW / 2, capY, { align: "center" });
+      doc.setFont("PTSans", "normal");
+      doc.setFontSize(9);
+      doc.text(p.sku + " · " + p.name + " · " + p.w + " × " + p.h + " мм", pageW / 2, capY + 7.5, { align: "center" });
     });
-
+    if (!doc) throw new Error("Пустой заказ");
     var d = new Date();
     function pad(n) { return (n < 10 ? "0" : "") + n; }
     var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
