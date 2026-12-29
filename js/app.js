@@ -208,7 +208,7 @@
     state.galleryIdx = 0;
     document.title = p.name + " — формочка для мозаики из фанеры 4 мм | Фавока";
     var slides = p.imgs.map(function (src, i) {
-      return '<div class="slide"><img src="' + src + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[i] + '" draggable="false" ' + (i === 0 ? "" : 'loading="lazy"') + ' width="900" height="900"></div>';
+      return '<div class="slide"><img src="' + src + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[i] + '" draggable="false" width="900" height="900"></div>';
     }).join("");
     var dots = p.imgs.map(function (_, i) {
       return '<button class="g-dot' + (i === 0 ? " active" : "") + '" type="button" data-i="' + i + '" aria-label="Фото ' + (i + 1) + '"></button>';
