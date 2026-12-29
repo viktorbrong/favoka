@@ -10,7 +10,7 @@ window.FAVOKA_CONFIG = {
     comment: "три дня"
   },
   telegram: {
-    botToken: "",   // например: "123456789:AAE...остальной_токен"
+    botToken: "9163143240:AAHnw7-ejVKVqVR-JFxwypusFxTI0Rlh2No",
     chatId: ""      // например: "123456789" или "-1001234567890"
   }
 };
