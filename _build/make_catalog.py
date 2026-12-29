@@ -169,6 +169,47 @@ if os.path.exists(chess_path):
         chess_meta[slug] = {"gid": gid, "w": c["w"], "h": c["h"]}
     json.dump(chess_meta, open(os.path.join(PROJ, "build", "data", "chess_meta.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
+# ---- новые фигуры из CDR «Тут все для фавоки но без космонавта 2023.cdr» (FV-83..FV-99) ----
+# отобраны только те, которых ещё нет в каталоге (по сюжету); если фигура есть в нескольких размерах — взят один
+NEW23 = [
+    ("yashcheritsa",    "Ящерица",         "Звери"),
+    ("vozdushnyy-shar", "Воздушный шар",   "Транспорт"),
+    ("tykva",           "Тыква",           "Растения"),
+    ("klever",          "Клевер",          "Растения"),
+    ("yolochnyy-shar",  "Ёлочный шар",     "Сказка"),
+    ("ovechka",         "Овечка",          "Звери"),
+    ("svinya",          "Свинья",          "Звери"),
+    ("begemot",         "Бегемот",         "Звери"),
+    ("buldog",          "Бульдог",         "Собаки"),
+    ("bobr",            "Бобр",            "Звери"),
+    ("samokat",         "Самокат",         "Транспорт"),
+    ("koltso",          "Кольцо",          "Декор"),
+    ("kolpak",          "Колпак",          "Сказка"),
+    ("panno-ryabina",   "Панно «Рябина»",  "Декор"),
+    ("panno-svechi",    "Панно «Свечи»",   "Декор"),
+    ("panno-yolka",     "Панно «Ёлка»",    "Декор"),
+    ("fotoramka",       "Фоторамка",       "Декор"),
+]
+new23_path = os.path.join(PROJ, "build", "data", "new2023_pieces.json")
+if os.path.exists(new23_path):
+    np23 = json.load(open(new23_path, encoding="utf-8"))
+    base = max(int(it["sku"].split("-")[1]) for it in items)
+    for k, (slug, name, cat) in enumerate(NEW23):
+        c = np23[slug]
+        gid = "n23_" + slug
+        sh = {
+            "w": round(c["w"], 1), "h": round(c["h"], 1),
+            "pts": c["pts"], "source": {"all2023": 1}, "fill": 0.6,
+        }
+        if c["cavs_pts"]:
+            sh["cavs"] = c["cavs_pts"]
+        out_shapes[gid] = sh
+        items.append({
+            "id": base + k + 1, "slug": slug, "gid": gid, "name": name, "category": cat,
+            "sku": "FV-%02d" % (base + k + 1),
+            "w": int(round(c["w"])), "h": int(round(c["h"])),
+        })
+
 json.dump(out_shapes, open(os.path.join(PROJ, "build", "data", "shapes.json"), "w", encoding="utf-8"), ensure_ascii=False)
 json.dump(items, open(os.path.join(PROJ, "build", "data", "catalog.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("items", len(items), "shapes", len(out_shapes))

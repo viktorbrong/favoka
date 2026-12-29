@@ -678,5 +678,175 @@
   "sku": "FV-82",
   "w": 68,
   "h": 124
+ },
+ {
+  "id": 83,
+  "slug": "yashcheritsa",
+  "gid": "n23_yashcheritsa",
+  "name": "Ящерица",
+  "category": "Звери",
+  "sku": "FV-83",
+  "w": 152,
+  "h": 250
+ },
+ {
+  "id": 84,
+  "slug": "vozdushnyy-shar",
+  "gid": "n23_vozdushnyy-shar",
+  "name": "Воздушный шар",
+  "category": "Транспорт",
+  "sku": "FV-84",
+  "w": 97,
+  "h": 140
+ },
+ {
+  "id": 85,
+  "slug": "tykva",
+  "gid": "n23_tykva",
+  "name": "Тыква",
+  "category": "Растения",
+  "sku": "FV-85",
+  "w": 122,
+  "h": 140
+ },
+ {
+  "id": 86,
+  "slug": "klever",
+  "gid": "n23_klever",
+  "name": "Клевер",
+  "category": "Растения",
+  "sku": "FV-86",
+  "w": 182,
+  "h": 150
+ },
+ {
+  "id": 87,
+  "slug": "yolochnyy-shar",
+  "gid": "n23_yolochnyy-shar",
+  "name": "Ёлочный шар",
+  "category": "Сказка",
+  "sku": "FV-87",
+  "w": 106,
+  "h": 120
+ },
+ {
+  "id": 88,
+  "slug": "ovechka",
+  "gid": "n23_ovechka",
+  "name": "Овечка",
+  "category": "Звери",
+  "sku": "FV-88",
+  "w": 125,
+  "h": 150
+ },
+ {
+  "id": 89,
+  "slug": "svinya",
+  "gid": "n23_svinya",
+  "name": "Свинья",
+  "category": "Звери",
+  "sku": "FV-89",
+  "w": 150,
+  "h": 130
+ },
+ {
+  "id": 90,
+  "slug": "begemot",
+  "gid": "n23_begemot",
+  "name": "Бегемот",
+  "category": "Звери",
+  "sku": "FV-90",
+  "w": 175,
+  "h": 130
+ },
+ {
+  "id": 91,
+  "slug": "buldog",
+  "gid": "n23_buldog",
+  "name": "Бульдог",
+  "category": "Собаки",
+  "sku": "FV-91",
+  "w": 150,
+  "h": 113
+ },
+ {
+  "id": 92,
+  "slug": "bobr",
+  "gid": "n23_bobr",
+  "name": "Бобр",
+  "category": "Звери",
+  "sku": "FV-92",
+  "w": 148,
+  "h": 97
+ },
+ {
+  "id": 93,
+  "slug": "samokat",
+  "gid": "n23_samokat",
+  "name": "Самокат",
+  "category": "Транспорт",
+  "sku": "FV-93",
+  "w": 149,
+  "h": 315
+ },
+ {
+  "id": 94,
+  "slug": "koltso",
+  "gid": "n23_koltso",
+  "name": "Кольцо",
+  "category": "Декор",
+  "sku": "FV-94",
+  "w": 150,
+  "h": 150
+ },
+ {
+  "id": 95,
+  "slug": "kolpak",
+  "gid": "n23_kolpak",
+  "name": "Колпак",
+  "category": "Сказка",
+  "sku": "FV-95",
+  "w": 103,
+  "h": 160
+ },
+ {
+  "id": 96,
+  "slug": "panno-ryabina",
+  "gid": "n23_panno-ryabina",
+  "name": "Панно «Рябина»",
+  "category": "Декор",
+  "sku": "FV-96",
+  "w": 150,
+  "h": 150
+ },
+ {
+  "id": 97,
+  "slug": "panno-svechi",
+  "gid": "n23_panno-svechi",
+  "name": "Панно «Свечи»",
+  "category": "Декор",
+  "sku": "FV-97",
+  "w": 150,
+  "h": 150
+ },
+ {
+  "id": 98,
+  "slug": "panno-yolka",
+  "gid": "n23_panno-yolka",
+  "name": "Панно «Ёлка»",
+  "category": "Декор",
+  "sku": "FV-98",
+  "w": 150,
+  "h": 150
+ },
+ {
+  "id": 99,
+  "slug": "fotoramka",
+  "gid": "n23_fotoramka",
+  "name": "Фоторамка",
+  "category": "Декор",
+  "sku": "FV-99",
+  "w": 190,
+  "h": 240
  }
 ]
