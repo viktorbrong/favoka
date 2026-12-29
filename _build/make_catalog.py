@@ -8,9 +8,9 @@ os.makedirs(os.path.join(PROJ, "build", "data"), exist_ok=True)
 
 ITEMS = [
  # cats
- ("kot-zavytok", "u188", "Кот с хвостом-завитком", "Кошки"),
+ ("kaban", "u188", "Кабан", "Звери"),
  ("kot-siluet", "u221", "Кот-силуэт", "Кошки"),
- ("kot-tolstyachok", "u187", "Кот-толстячок", "Кошки"),
+ ("edinorozhka", "u187", "Единорожка", "Звери"),
  ("kotik", "u268", "Котик", "Кошки"),
  ("kotyonok", "u510", "Котёнок", "Кошки"),
  ("kot-neposeda", "u406", "Кот-непоседа", "Кошки"),

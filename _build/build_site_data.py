@@ -16,10 +16,9 @@ for it in items:
     p["layer"] = 4          # подложка ≈ 4 мм + верхняя часть ≈ 4 мм
     products.append(p)
 
-cats = []
-for p in products:
-    if p["category"] not in cats:
-        cats.append(p["category"])
+CAT_ORDER = ["Кошки", "Собаки", "Звери", "Птицы", "Морские", "Растения", "Сказка", "Символы", "Транспорт"]
+present = set(p["category"] for p in products)
+cats = [c for c in CAT_ORDER if c in present] + sorted(present - set(CAT_ORDER))
 data = {"categories": cats, "products": products}
 js = "window.FAVOKA_DATA = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n"
 open(os.path.join(SITE, "js", "data.js"), "w", encoding="utf-8").write(js)
