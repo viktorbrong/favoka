@@ -133,6 +133,7 @@
 
   function renderCatalog() {
     state.view = "catalog";
+    document.body.setAttribute("data-view", "catalog");
     document.title = "Фавока — формочки из фанеры для мозаики и декора";
     var chips = ['<button class="chip' + (state.category === "Все" ? " active" : "") + '" data-cat="Все" type="button">Все <span>' + PRODUCTS.length + '</span></button>'];
     DATA.categories.forEach(function (c) {
@@ -215,6 +216,7 @@
     var p = BY_SLUG[slug];
     if (!p) { location.hash = "#/"; return; }
     state.view = "product";
+    document.body.setAttribute("data-view", "product");
     state.currentSlug = slug;
     state.galleryIdx = 0;
     document.title = p.name + " — формочка для мозаики из фанеры, толщина ≈ 7 мм | Фавока";
@@ -233,6 +235,17 @@
         if (similar.length < 10 && x.slug !== p.slug && !similar.some(function (s) { return s.slug === x.slug; })) similar.push(x);
       });
     }
+
+    var pSub = "Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — ободок из фанеры, нижняя — цельное фанерное дно. Внутри — сплошная форма без перегородок.";
+    var specHTML =
+      '<div class="spec-row"><span class="k">Артикул</span><span class="v">' + esc(p.sku) + '</span></div>' +
+      '<div class="spec-row"><span class="k">Размер</span><span class="v">' + p.w + ' × ' + p.h + ' мм <small>(Ш × В)</small></span></div>' +
+      '<div class="spec-row"><span class="k">Общая толщина</span><span class="v">≈ 7 мм</span></div>' +
+      '<div class="spec-row"><span class="k">Нижняя подложка</span><span class="v">фанера ≈ 4 мм</span></div>' +
+      '<div class="spec-row"><span class="k">Верхняя часть</span><span class="v">ободок ≈ 4 мм</span></div>' +
+      '<div class="spec-row"><span class="k">Материал</span><span class="v">берёзовая фанера</span></div>' +
+      '<div class="spec-row"><span class="k">Внутренняя область</span><span class="v">сплошная, без перегородок</span></div>';
+    var buyNoteHTML = '<div class="buy-note"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.2v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Цена не указана: стоимость зависит от партии. Добавьте нужное количество в корзину и оформите заявку — мы свяжемся и рассчитаем заказ.</span></div>';
 
     $("#app").innerHTML =
       '<nav class="crumbs" aria-label="Навигация">' +
@@ -256,16 +269,9 @@
         '<div class="info-col">' +
           '<div class="tags-row"><span class="cat-tag">' + esc(p.category) + '</span><span class="sku-tag">Артикул: ' + esc(p.sku) + '</span></div>' +
           '<h1 class="p-title">' + esc(p.name) + '</h1>' +
-          '<p class="p-sub">Формочка для мозаики из колотого камня, стекла и декора. Верхняя часть — ободок из фанеры, нижняя — цельное фанерное дно. Внутри — сплошная форма без перегородок.</p>' +
-          '<div class="spec-list">' +
-            '<div class="spec-row"><span class="k">Артикул</span><span class="v">' + esc(p.sku) + '</span></div>' +
-            '<div class="spec-row"><span class="k">Размер</span><span class="v">' + p.w + ' × ' + p.h + ' мм <small>(Ш × В)</small></span></div>' +
-            '<div class="spec-row"><span class="k">Общая толщина</span><span class="v">≈ 7 мм</span></div>' +
-            '<div class="spec-row"><span class="k">Нижняя подложка</span><span class="v">фанера ≈ 4 мм</span></div>' +
-            '<div class="spec-row"><span class="k">Верхняя часть</span><span class="v">ободок ≈ 4 мм</span></div>' +
-            '<div class="spec-row"><span class="k">Материал</span><span class="v">берёзовая фанера</span></div>' +
-            '<div class="spec-row"><span class="k">Внутренняя область</span><span class="v">сплошная, без перегородок</span></div>' +
-          '</div>' +
+          '<div class="mobile-facts"><span>' + p.w + ' × ' + p.h + ' мм</span><span>толщина ≈ 7 мм</span><span>фанера 4 + 4 мм</span></div>' +
+          '<p class="p-sub">' + pSub + '</p>' +
+          '<div class="spec-list">' + specHTML + '</div>' +
           '<div class="buy-box">' +
             '<div class="qty-row">' +
               '<span class="qty-label">Количество</span>' +
@@ -287,13 +293,18 @@
               '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 5h2.2l2.1 10.2a2 2 0 0 0 2 1.6h6.9a2 2 0 0 0 2-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="20" r="1.5" fill="currentColor"/><circle cx="17.5" cy="20" r="1.5" fill="currentColor"/></svg>' +
               '<span id="addLabel">В корзину</span>' +
             '</button>' +
-            '<div class="buy-note"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6M12 7.2v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Цена не указана: стоимость зависит от партии. Добавьте нужное количество в корзину и оформите заявку — мы свяжемся и рассчитаем заказ.</span></div>' +
+            buyNoteHTML +
           '</div>' +
           '<div class="feature-row">' +
             '<div class="feature"><b>≈ 7 мм</b>общая толщина</div>' +
             '<div class="feature"><b>4 + 4 мм</b>подложка и ободок</div>' +
             '<div class="feature"><b>Без перегородок</b>сплошная форма</div>' +
           '</div>' +
+          '<details class="m-more"><summary>Характеристики и описание</summary>' +
+            '<p class="m-more-text">' + pSub + '</p>' +
+            '<div class="spec-list">' + specHTML + '</div>' +
+            buyNoteHTML +
+          '</details>' +
         '</div>' +
       '</div>' +
       (similar.length ? '<section class="similar"><h2>Похожие формочки</h2><div class="similar-row">' + similar.map(cardHTML).join("") + '</div></section>' : '');
@@ -523,57 +534,102 @@
   function buildOrderPDF(cart, assets) {
     var JsPDF = window.jspdf.jsPDF;
     var shapes = window.FAVOKA_SHAPES || {};
-    var doc = null;
-    var M = 14;    // поля страницы, мм
-    var CAP = 30;  // место под подпись, мм
+    var M = 14;      // поля страницы, мм
+    var GX = 12;     // расстояние между фигурами по горизонтали, мм
+    var GY = 10;     // расстояние между рядами, мм
+    var CAP = 20;    // подпись под фигурой, мм
+    // собираем позиции (1:1 мм, точные кривые из CDR)
+    var items = [];
     cart.forEach(function (it) {
       var p = BY_SLUG[it.slug], sh = shapes[it.slug];
       if (!p || !sh || !sh.cmds || sh.cmds.length < 3) return;
-      // шейп — точные кривые (M / L / C / Z) из исходного файла CorelDRAW, в мм от левого верхнего угла
-      var w = sh.w, h = sh.h;
-      var pageW = Math.max(120, Math.ceil(w + 2 * M + 10));
-      var pageH = Math.ceil(M + h + CAP + M);
-      var fmt = [pageW, pageH];
-      var orient = pageW >= pageH ? "landscape" : "portrait";
+      items.push({ p: p, sh: sh, qty: it.qty, w: sh.w, h: sh.h });
+    });
+    if (!items.length) throw new Error("Пустой заказ");
+
+    // ширина страницы: не меньше A4, но большие фигуры (до 300 мм) входят целиком
+    var maxW = 0;
+    items.forEach(function (o) { if (o.w > maxW) maxW = o.w; });
+    var pageW = Math.max(210, Math.ceil(maxW + 2 * M + 12));
+    var usable = pageW - 2 * M;
+
+    // раскладка по рядам (shelf packing)
+    var rows = [], cur = [], curW = 0;
+    items.forEach(function (o) {
+      var add = (cur.length ? GX : 0) + o.w;
+      if (cur.length && curW + add > usable + 0.01) {
+        rows.push({ items: cur, width: curW });
+        cur = []; curW = 0; add = o.w;
+      }
+      cur.push(o); curW += add;
+    });
+    if (cur.length) rows.push({ items: cur, width: curW });
+    rows.forEach(function (r) {
+      var maxH = 0;
+      r.items.forEach(function (o) { if (o.h > maxH) maxH = o.h; });
+      r.height = maxH + CAP;
+    });
+
+    // одна страница; только если заказ гигантский (>4800 мм высоты) — делим на страницы
+    var MAX_H = 4800;
+    var pages = [], pageRows = [], pageH = M;
+    rows.forEach(function (r) {
+      var addH = r.height + (pageRows.length ? GY : 0);
+      if (pageRows.length && pageH + addH + M > MAX_H) {
+        pages.push({ rows: pageRows, height: pageH + M });
+        pageRows = []; pageH = M; addH = r.height;
+      }
+      pageRows.push(r); pageH += addH;
+    });
+    if (pageRows.length) pages.push({ rows: pageRows, height: pageH + M });
+
+    var doc = null;
+    pages.forEach(function (pg) {
+      var fmt = [pageW, Math.ceil(pg.height)];
+      var orient = pageW >= fmt[1] ? "landscape" : "portrait";
       if (!doc) {
         doc = new JsPDF({ unit: "mm", format: fmt, orientation: orient, compress: true });
         addPdfFonts(doc, assets);
       } else {
         doc.addPage(fmt, orient);
       }
-      var ox = (pageW - w) / 2;  // 1:1 в миллиметрах
-      var oy = M;
-      // контур фигуры: чёрная обводка без заливки, замкнутый векторный путь (кривые Безье)
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.25);
-      doc.setLineJoin("round");
-      doc.setLineCap("round");
-      var path = [];
-      for (var q = 0; q < sh.cmds.length; q++) {
-        var c = sh.cmds[q], op = c[0];
-        if (op === "M") path.push({ op: "m", c: [ox + c[1], oy + c[2]] });
-        else if (op === "L") path.push({ op: "l", c: [ox + c[1], oy + c[2]] });
-        else if (op === "C") path.push({ op: "c", c: [ox + c[1], oy + c[2], ox + c[3], oy + c[4], ox + c[5], oy + c[6]] });
-        else if (op === "Z") path.push({ op: "h" });
-      }
-      doc.path(path);
-      doc.stroke();
-      // отверстия (например, в шарике домика) — тоже контуром
-      var holes = sh.holes || [];
-      for (var j = 0; j < holes.length; j++) {
-        doc.circle(ox + holes[j].x, oy + holes[j].y, holes[j].r, "S");
-      }
-      // подпись под фигурой: количество и артикул
-      var capY = M + h + 12;
-      doc.setTextColor(0, 0, 0);
-      doc.setFont("PTSans", "bold");
-      doc.setFontSize(24);
-      doc.text(it.qty + " шт.", pageW / 2, capY, { align: "center" });
-      doc.setFont("PTSans", "normal");
-      doc.setFontSize(9);
-      doc.text(p.sku + " · " + p.name + " · " + p.w + " × " + p.h + " мм", pageW / 2, capY + 7.5, { align: "center" });
+      var y = M;
+      pg.rows.forEach(function (r) {
+        var x = M + Math.max(0, (usable - r.width) / 2); // ряд по центру страницы
+        r.items.forEach(function (o) {
+          var ox = x, oy = y;
+          // контур фигуры: чёрная обводка без заливки, замкнутый путь (кривые Безье)
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.25);
+          doc.setLineJoin("round");
+          doc.setLineCap("round");
+          var path = [], cmds = o.sh.cmds;
+          for (var q = 0; q < cmds.length; q++) {
+            var c = cmds[q], op = c[0];
+            if (op === "M") path.push({ op: "m", c: [ox + c[1], oy + c[2]] });
+            else if (op === "L") path.push({ op: "l", c: [ox + c[1], oy + c[2]] });
+            else if (op === "C") path.push({ op: "c", c: [ox + c[1], oy + c[2], ox + c[3], oy + c[4], ox + c[5], oy + c[6]] });
+            else if (op === "Z") path.push({ op: "h" });
+          }
+          doc.path(path);
+          doc.stroke();
+          var holes = o.sh.holes || [];
+          for (var j = 0; j < holes.length; j++) doc.circle(ox + holes[j].x, oy + holes[j].y, holes[j].r, "S");
+          // подпись под фигурой: количество и артикул
+          var cx = ox + o.w / 2, by = oy + o.h;
+          doc.setTextColor(0, 0, 0);
+          doc.setFont("PTSans", "bold");
+          doc.setFontSize(19);
+          doc.text(o.qty + " шт.", cx, by + 9.5, { align: "center" });
+          doc.setFont("PTSans", "normal");
+          doc.setFontSize(8.5);
+          doc.text(o.p.sku + " · " + o.p.name + " · " + o.p.w + " × " + o.p.h + " мм", cx, by + 15.5, { align: "center" });
+          x += o.w + GX;
+        });
+        y += r.height + GY;
+      });
     });
-    if (!doc) throw new Error("Пустой заказ");
+
     var d = new Date();
     function pad(n) { return (n < 10 ? "0" : "") + n; }
     var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
@@ -792,10 +848,45 @@
     try { localStorage.removeItem(LOCK_KEY); } catch (e) {}
     location.reload();
   }
+  // ------------------------------------------------------------ счётчик посещений (бегущие цифры в подвале)
+  var VISIT_NS = "favoka-mosaic-site", VISIT_KEY = "visits";
+  function formatCounter(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+  function animateCounter(el, target) {
+    var dur = 1400, t0 = null;
+    function step(ts) {
+      if (t0 === null) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur);
+      var e = 1 - Math.pow(1 - k, 3);
+      el.textContent = formatCounter(Math.round(target * e));
+      if (k < 1) requestAnimationFrame(step);
+      else { el.textContent = formatCounter(target); el.classList.remove("tick"); void el.offsetWidth; el.classList.add("tick"); }
+    }
+    requestAnimationFrame(step);
+  }
+  function initVisitCounter() {
+    var els = $$("[data-visit-counter]");
+    if (!els.length) return;
+    var cached = 0;
+    try { cached = Number(localStorage.getItem("favoka_visits_shown") || "0") || 0; } catch (e) {}
+    els.forEach(function (el) { el.textContent = formatCounter(cached || 1); });
+    var counted = false;
+    try { counted = sessionStorage.getItem("favoka_visit_counted") === "1"; } catch (e) {}
+    var url = "https://abacus.jasoncameron.dev/" + (counted ? "get" : "hit") + "/" + VISIT_NS + "/" + VISIT_KEY;
+    fetch(url, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+      var v = Number(d && d.value);
+      if (!isFinite(v) || v <= 0) throw new Error("bad counter");
+      try { sessionStorage.setItem("favoka_visit_counted", "1"); localStorage.setItem("favoka_visits_shown", String(v)); } catch (e) {}
+      els.forEach(function (el) { animateCounter(el, v); });
+    }).catch(function () {});
+  }
+
   function startApp() {
     document.body.classList.remove("locked");
     var ls = $("#lockScreen"); if (ls) ls.hidden = true;
     $("#year").textContent = new Date().getFullYear();
+    initVisitCounter();
     initSearch();
     $("#cartBtn").addEventListener("click", openDrawer);
     $("#drawerClose").addEventListener("click", closeDrawer);
