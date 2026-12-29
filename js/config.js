@@ -11,6 +11,6 @@ window.FAVOKA_CONFIG = {
   },
   telegram: {
     botToken: "9163143240:AAHnw7-ejVKVqVR-JFxwypusFxTI0Rlh2No",
-    chatId: ""      // например: "123456789" или "-1001234567890"
+    chatId: "409298397"      // ID чата «Заказы» (личный чат с ботом = Telegram ID владельца)
   }
 };
