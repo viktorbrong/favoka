@@ -7,25 +7,26 @@ PROJ = r"C:\Users\sale81\FavokaShop"
 os.makedirs(os.path.join(PROJ, "build", "data"), exist_ok=True)
 
 ITEMS = [
- # cats
+ # 01-06
  ("kaban", "u188", "Кабан", "Звери"),
  ("kot-siluet", "u221", "Кот-силуэт", "Кошки"),
  ("edinorozhka", "u187", "Единорожка", "Звери"),
  ("kotik", "u268", "Котик", "Кошки"),
  ("kotyonok", "u510", "Котёнок", "Кошки"),
  ("kot-neposeda", "u406", "Кот-непоседа", "Кошки"),
- # dogs
- ("shchenok", "u267", "Щенок", "Собаки"),
+ # 07-10
+ ("grusha-07", "u267", "Груша", "Растения"),
  ("sobaka-sidyashchaya", "u279", "Собака сидящая", "Собаки"),
  ("sobaka-drug", "u195", "Собака-друг", "Собаки"),
- ("sobachka", "u235", "Собачка", "Собаки"),
- # beasts
+ ("dinozavrik-10", "u235", "Динозаврик", "Звери"),
+ # 11-16
  ("zayats", "u162", "Заяц", "Звери"),
  ("krolik", "u275", "Кролик", "Звери"),
  ("belka", "u220", "Белка", "Звери"),
- ("yozhik", "u309", "Ёжик", "Звери"),
+ ("lisenok", "u309", "Лисёнок", "Звери"),
  ("myshka", "u312", "Мышка", "Звери"),
- ("mishka", "u227", "Мишка", "Звери"),
+ ("lyagushka", "u227", "Лягушка", "Звери"),
+ # 17-24
  ("medvezhonok", "u453", "Медвежонок", "Звери"),
  ("edinorog", "u256", "Единорог", "Звери"),
  ("olenyonok", "u472", "Оленёнок", "Звери"),
@@ -33,20 +34,20 @@ ITEMS = [
  ("dinozavr", "u340", "Динозавр", "Звери"),
  ("dinozavrik", "u174", "Динозаврик", "Звери"),
  ("loshadka", "u236", "Лошадка", "Звери"),
- ("loshadka-kachalka", "u185", "Лошадка-качалка", "Звери"),
- # birds
+ ("koza-dereza", "u185", "Коза-дереза", "Звери"),
+ # 25-31
  ("kurochka", "u273", "Курочка", "Птицы"),
  ("petushok", "u297", "Петушок", "Птицы"),
  ("utochka", "u270", "Уточка", "Птицы"),
- ("lebed", "u210", "Лебедь", "Птицы"),
+ ("loshadka-28", "u210", "Лошадка", "Звери"),
  ("pingvin", "u178", "Пингвин", "Птицы"),
  ("sova", "u186", "Сова", "Птицы"),
  ("oryol", "u240", "Орёл", "Птицы"),
- # sea
+ # 32-43
  ("osminog", "u104", "Осьминог", "Морские"),
  ("kalmar", "u132", "Кальмар", "Морские"),
  ("krab", "u111", "Краб", "Морские"),
- ("ryba", "u083", "Рыба", "Морские"),
+ ("ryba", "u083", "Рыба", "Морские"),            # 35 — удалён
  ("kit", "u241", "Кит", "Морские"),
  ("kashalot", "u242", "Кашалот", "Морские"),
  ("delfin", "u192", "Дельфин", "Морские"),
@@ -55,7 +56,7 @@ ITEMS = [
  ("cherepashka", "u204", "Черепашка", "Морские"),
  ("morskaya-zvezda", "u145", "Морская звезда", "Морские"),
  ("morskoy-konyok", "u205", "Морской конёк", "Морские"),
- # plants
+ # 44-54
  ("klenovyy-list", "u155", "Кленовый лист", "Растения"),
  ("dubovyy-list", "u207", "Дубовый лист", "Растения"),
  ("yabloko", "u184", "Яблоко", "Растения"),
@@ -65,61 +66,73 @@ ITEMS = [
  ("tyulpan", "u343", "Тюльпан", "Растения"),
  ("tyulpan-izognutyy", "u356", "Тюльпан изогнутый", "Растения"),
  ("tsvetok", "u398", "Цветок", "Растения"),
- ("palma", "u243", "Пальма", "Растения"),
+ ("lvenok", "u243", "Львёнок", "Звери"),
  ("tsvetok-s-listyami", "u276", "Цветок с листьями", "Растения"),
- # fairy
+ # 55-69
  ("angel", "u183", "Ангел", "Сказка"),
  ("angel-so-zvezdoy", "u269", "Ангел со звездой", "Сказка"),
  ("pryanichnyy-chelovechek", "u313", "Пряничный человечек", "Сказка"),
  ("snegovik", "u354", "Снеговик", "Сказка"),
- ("kolokolchik", "u151", "Колокольчик", "Сказка"),
+ ("korablik", "u151", "Кораблик", "Транспорт"),
  ("yolochka", "u371", "Ёлочка", "Сказка"),
- ("domik", "u322", "Домик", "Сказка"),
+ ("domik", "u322", "Домик", "Сказка"),           # 61 — удалён
  ("skazochnyy-domik", "u380", "Сказочный домик", "Сказка"),
  ("sneginka", "u153", "Снежинка", "Сказка"),
  ("babochka", "u148", "Бабочка", "Сказка"),
  ("strekoza", "u171", "Стрекоза", "Сказка"),
- ("drakon", "u257", "Дракон", "Сказка"),
- ("drakonchik", "u258", "Дракончик", "Сказка"),
- ("zmeyka-i-kubok", "u261", "Змейка и кубок", "Сказка"),
+ ("drakon", "u257", "Дракон", "Сказка"),          # 66 — удалён
+ ("drakonchik", "u258", "Дракончик", "Сказка"),   # 67 — удалён
+ ("zmeyka-i-bokal", "u261", "Змейка и бокал", "Сказка"),
  ("angel-khranitel", "u090", "Ангел-хранитель", "Сказка"),
- # symbols
+ # 70-76
  ("serdtse", "u417", "Сердце", "Символы"),
  ("zvezda", "u419", "Звезда", "Символы"),
  ("rukavichka", "u303", "Рукавичка", "Символы"),
  ("yakor", "u393", "Якорь", "Символы"),
- # transport
  ("mashinka", "u387", "Машинка", "Транспорт"),
  ("furgonchik", "u131", "Фургончик", "Транспорт"),
  ("parovozik", "u141", "Паровозик", "Транспорт"),
 ]
 
+# удалённые позиции (номера артикулов не сдвигаются!)
+DELETED = {"u083", "u322", "u257", "u258"}   # FV-35, FV-61, FV-66, FV-67
+
+# поворот / отражение фигуры
+ORIENT = {"u187": "rot180", "u256": "flipx", "u242": "rot180", "u276": "rot90cw"}
+
 def _transform(pts, mode):
     arr = np.array(pts, dtype=float)
+    x0, y0 = arr.min(axis=0); x1, y1 = arr.max(axis=0)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     if mode == "rot180":
-        x0, y0 = arr.min(axis=0); x1, y1 = arr.max(axis=0)
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         arr = 2 * np.array([cx, cy]) - arr
     elif mode == "flipx":
-        x0, x1 = arr[:, 0].min(), arr[:, 0].max()
         arr[:, 0] = x0 + x1 - arr[:, 0]
-    return np.round(arr, 2).tolist()
-
-# ориентация фигур: u187 (Кот-толстячок) был вверх ногами, u256 (Единорог) смотрел влево
-ORIENT = {"u187": "rot180", "u256": "flipx"}
+    elif mode == "rot90cw":
+        dx = arr[:, 0] - cx; dy = arr[:, 1] - cy
+        arr = np.column_stack([cx - dy, cy + dx])
+    return arr
 
 shapes = {s["gid"]: s for s in json.load(open(os.path.join(WORK, "unique_shapes.json"), encoding="utf-8"))}
-# copy only needed shapes
 out_shapes = {}
 items = []
 for i, (slug, gid, name, cat) in enumerate(ITEMS, 1):
+    if gid in DELETED:
+        continue
     s = shapes[gid]
-    pts = _transform(s["pts"], ORIENT[gid]) if gid in ORIENT else s["pts"]
-    out_shapes[gid] = {"w": s["w"], "h": s["h"], "pts": pts, "source": s["sources"], "fill": s["fill"]}
+    arr = _transform(s["pts"], ORIENT[gid]) if gid in ORIENT else np.array(s["pts"], dtype=float)
+    x0, y0 = arr.min(axis=0); x1, y1 = arr.max(axis=0)
+    w = float(x1 - x0); h = float(y1 - y0)
+    sh = {"w": round(w, 1), "h": round(h, 1), "pts": np.round(arr, 2).tolist(),
+          "source": s["sources"], "fill": s["fill"]}
+    # отверстие в верхнем шарике у «Сказочного домика» (FV-62)
+    if gid == "u380":
+        sh["holes"] = [{"x": round(float(x0) + 43.75, 2), "y": round(float(y0) + 5.6, 2), "r": 2.3}]
+    out_shapes[gid] = sh
     items.append({
         "id": i, "slug": slug, "gid": gid, "name": name, "category": cat,
         "sku": "FV-%02d" % i,
-        "w": round(s["w"]), "h": round(s["h"]),
+        "w": int(round(w)), "h": int(round(h)),
     })
 json.dump(out_shapes, open(os.path.join(PROJ, "build", "data", "shapes.json"), "w", encoding="utf-8"), ensure_ascii=False)
 json.dump(items, open(os.path.join(PROJ, "build", "data", "catalog.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
@@ -127,3 +140,4 @@ print("items", len(items), "shapes", len(out_shapes))
 cats = {}
 for it in items: cats[it["category"]] = cats.get(it["category"], 0) + 1
 print(cats)
+print("last sku:", items[-1]["sku"], "FV-54:", [it for it in items if it["sku"] == "FV-54"])

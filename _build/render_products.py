@@ -212,7 +212,7 @@ def shifted_union(mask, dy0, dy1, dx=0):
     return out
 
 # ------------------------------------------------------------------ geometry
-def build_geometry(pts_mm, w_mm, h_mm, seed):
+def build_geometry(pts_mm, w_mm, h_mm, seed, holes=None):
     poly = Polygon(pts_mm).buffer(0)
     if poly.is_empty:
         raise RuntimeError("empty polygon")
@@ -226,7 +226,35 @@ def build_geometry(pts_mm, w_mm, h_mm, seed):
         inner = poly.buffer(-rim, join_style=1, quad_segs=12)
     if isinstance(inner, MultiPolygon):
         inner = max(inner.geoms, key=lambda g: g.area)
-    return {"poly": poly, "inner": inner, "rim": rim}
+    return {"poly": poly, "inner": inner, "rim": rim, "holes": holes or []}
+
+# ------------------------------------------------------------------ holes (отверстия)
+def holes_px(holes, sc, ox, oy):
+    return [(ox + h["x"] * sc, oy + h["y"] * sc, h["r"] * sc) for h in (holes or [])]
+
+def holes_mask(hp, grow=0.0):
+    m = np.zeros((S, S), np.uint8)
+    for cx, cy, r in hp:
+        cv2.circle(m, (int(round(cx * 16)), int(round(cy * 16))), int(round(max(0.5, r + grow) * 16)), 255, -1, cv2.LINE_AA, shift=4)
+    return m
+
+def punch_holes_table(img, bg, hp):
+    """Сквозное отверстие: видно фон, внутри — тень от стенки и светлая фаска."""
+    if not hp:
+        return img
+    hole = holes_mask(hp)
+    img = comp_img(img, bg * 0.80, hole, 1.0)
+    dist = cv2.distanceTransform(hole, cv2.DIST_L2, 5)
+    rmin = min(r for _, _, r in hp)
+    wsh = max(3.0, min(7.0, rmin * 0.55))
+    edge = np.clip(1.0 - dist / wsh, 0, 1) ** 1.3
+    img *= (1.0 - 0.60 * edge[..., None] * (hole > 0)[..., None])
+    ring = np.zeros((S, S), np.uint8)
+    for cx, cy, r in hp:
+        cv2.circle(ring, (int(round(cx * 16)), int(round(cy * 16))), int(round((r + 1.2) * 16)), 255, 2, cv2.LINE_AA, shift=4)
+    rf = cv2.GaussianBlur(ring.astype(np.float32) / 255.0, (0, 0), 0.9)
+    img += rf[..., None] * 22.0
+    return img
 
 def xf(geom, scale, ox, oy):
     def tr(coords):
@@ -305,6 +333,9 @@ def render_mold_on_table(geom, seed, mode, bg, w_mm, h_mm):
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     rad = ((xx / S - 0.5) ** 2 + (yy / S - 0.5) ** 2) / 0.5
     img *= (1 - 0.16 * rad[..., None])
+    # through-holes (e.g. in the top ball of the fairy-tale house)
+    hp = holes_px(geom.get("holes"), sc, ox, oy)
+    img = punch_holes_table(img, bg, hp)
     return np.clip(img, 0, 255).astype(np.uint8)
 
 def render_size(geom, item, seed):
@@ -345,6 +376,20 @@ def render_size(geom, item, seed):
     ink_col = np.array([104, 74, 46], np.float32)
     img = img * (1 - 0.86 * fo[..., None]) + ink_col[None, None, :] * (0.86 * fo[..., None])
     img = img * (1 - 0.55 * fi[..., None]) + ink_col[None, None, :] * (0.55 * fi[..., None])
+
+    # through-holes on the drawing: paper colour inside + dark rim
+    hp = holes_px(geom.get("holes"), sc, ox, oy)
+    if hp:
+        hm = holes_mask(hp)
+        img = comp_color(img, (247, 241, 231), hm, 1.0)
+        dist_h = cv2.distanceTransform(hm, cv2.DIST_L2, 5)
+        eh = np.clip(1.0 - dist_h / 7.0, 0, 1) ** 1.4
+        img *= (1 - 0.28 * eh[..., None] * (hm > 0)[..., None])
+        lh = np.zeros((S, S), np.uint8)
+        for cx, cy, r in hp:
+            cv2.circle(lh, (int(round(cx * 16)), int(round(cy * 16))), int(round(r * 16)), 255, 3, cv2.LINE_AA, shift=4)
+        flh = cv2.GaussianBlur(lh.astype(np.float32) / 255.0, (0, 0), 0.5)
+        img = img * (1 - 0.85 * flh[..., None]) + ink_col[None, None, :] * (0.85 * flh[..., None])
 
     # ---------------- annotations (PIL)
     pil = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
@@ -453,7 +498,8 @@ def render_size(geom, item, seed):
     return np.asarray(pil, dtype=np.uint8)
 
 def render_back(geom, item, seed):
-    img = wood_bg(S, seed + 77, dark=False)
+    bg0 = wood_bg(S, seed + 77, dark=False)
+    img = bg0.copy()
     sc, ox, oy = make_transform(geom["poly"], S, S * 0.62, S * 0.62, 0.50, 0.52)
     outer_px = xf(geom["poly"], sc, ox, oy)
     outer_mask = poly_mask(outer_px)
@@ -476,6 +522,8 @@ def render_back(geom, item, seed):
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     rad = ((xx / S - 0.5) ** 2 + (yy / S - 0.5) ** 2) / 0.5
     img *= (1 - 0.14 * rad[..., None])
+    hp = holes_px(geom.get("holes"), sc, ox, oy)
+    img = punch_holes_table(img, bg0, hp)
 
     pil = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(pil)
@@ -499,7 +547,7 @@ def save_webp(arr, path, quality=86):
 def render_item(item, shape):
     slug = item["slug"]
     seed = seed_of(slug)
-    geom = build_geometry(shape["pts"], shape["w"], shape["h"], seed)
+    geom = build_geometry(shape["pts"], shape["w"], shape["h"], seed, shape.get("holes"))
     out = os.path.join(OUTDIR, slug)
     os.makedirs(out, exist_ok=True)
     t0 = time.time()
