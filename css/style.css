@@ -299,6 +299,18 @@ a{color:inherit;text-decoration:none}
 .field textarea{min-height:70px;resize:vertical}
 .field input:focus,.field textarea:focus{border-color:rgba(184,92,43,.55);box-shadow:0 0 0 4px rgba(184,92,43,.12)}
 .field.error input{border-color:#c0392b}
+.field.locked input{background:#efe8dc;border-style:dashed;color:var(--ink);font-weight:700;cursor:not-allowed;padding-right:13px}
+.field.locked input:focus{border-color:var(--line);box-shadow:none}
+.edit-mark{font-weight:600;color:var(--accent);margin-left:6px;letter-spacing:0;text-transform:none;font-size:11.5px}
+.btn-primary[disabled]{opacity:.68;pointer-events:none;filter:saturate(.85)}
+.order-details{margin-top:12px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);padding:0 12px}
+.order-details summary{cursor:pointer;padding:11px 2px;font-size:13.5px;font-weight:600;color:var(--ink-soft);list-style:none;display:flex;justify-content:space-between;align-items:center}
+.order-details summary::-webkit-details-marker{display:none}
+.order-details summary::after{content:"▾";font-size:12px;color:var(--ink-mute)}
+.order-details[open] summary::after{content:"▴"}
+.order-details .order-text{margin:2px 0 10px;min-height:150px}
+.order-details .btn-ghost{width:100%;margin-bottom:12px}
+.order-success.failed .success-icon{background:rgba(192,57,43,.12);color:#c0392b}
 .drawer-empty{text-align:center;padding:42px 10px;color:var(--ink-soft)}
 .drawer-empty .emoji{font-size:52px;line-height:1;margin-bottom:12px}
 .drawer-empty h3{font-family:var(--serif);color:var(--ink);font-size:23px;margin:0 0 6px}

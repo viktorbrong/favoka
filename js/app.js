@@ -11,6 +11,10 @@
   var CART_KEY = "favoka_cart_v2";
   var ORDER_KEY = "favoka_last_order_v1";
   var CAPTIONS = ["С мозаикой", "Пустая форма", "Размеры", "Вид сзади"];
+  var CUSTOMER = CFG.customer || {};
+  var DEFAULT_COMMENT = CUSTOMER.comment != null ? String(CUSTOMER.comment) : "";
+  var FIXED_NAME = CUSTOMER.name != null ? String(CUSTOMER.name) : "";
+  var FIXED_PHONE = CUSTOMER.phone != null ? String(CUSTOMER.phone) : "";
 
   var state = {
     view: "catalog",
@@ -20,7 +24,11 @@
     cart: loadCart(),
     orderSuccess: false,
     orderText: "",
-    draft: { name: "", contact: "", comment: "" },
+    draft: { comment: DEFAULT_COMMENT },
+    pdfBlob: null,
+    pdfName: "",
+    pdfStatus: "",       // "sent" | "not_configured" | "failed"
+    submittingOrder: false,
     currentSlug: null,
     galleryIdx: 0,
     restoreScroll: null
@@ -406,10 +414,10 @@
       '<div class="cart-actions"><button class="btn-ghost" type="button" id="clearCart">Очистить корзину</button><button class="btn-ghost" type="button" id="continueShopping">Добавить ещё</button></div>' +
       '<form class="checkout" id="checkoutForm" novalidate>' +
         '<h3>Оформить заявку</h3>' +
-        '<p class="hint">Цены нет на сайте — мы получим заявку, свяжемся с вами и рассчитаем стоимость.</p>' +
-        '<div class="field" id="fName"><label for="cName">Ваше имя *</label><input id="cName" name="name" type="text" autocomplete="name" placeholder="Как к вам обращаться" value="' + esc(d.name) + '"></div>' +
-        '<div class="field" id="fContact"><label for="cContact">Телефон, Telegram или e-mail *</label><input id="cContact" name="contact" type="text" autocomplete="tel" placeholder="+7 900 000-00-00 или @nickname" value="' + esc(d.contact) + '"></div>' +
-        '<div class="field"><label for="cComment">Комментарий</label><textarea id="cComment" name="comment" placeholder="Город, сроки, пожелания к заказу">' + esc(d.comment) + '</textarea></div>' +
+        '<p class="hint">Проверьте состав заказа. После отправки сформируется PDF с контурами фигур и количеством — он уйдёт в Telegram-бот заказов.</p>' +
+        '<div class="field locked"><label for="cName">Ваше имя</label><input id="cName" name="name" type="text" value="' + esc(FIXED_NAME) + '" readonly tabindex="-1" aria-readonly="true"></div>' +
+        '<div class="field locked"><label for="cPhone">Телефон</label><input id="cPhone" name="phone" type="tel" value="' + esc(FIXED_PHONE) + '" readonly tabindex="-1" aria-readonly="true"></div>' +
+        '<div class="field"><label for="cComment">Комментарий <span class="edit-mark">можно менять</span></label><textarea id="cComment" name="comment" placeholder="Сроки, пожелания к заказу">' + esc(d.comment != null ? d.comment : DEFAULT_COMMENT) + '</textarea></div>' +
         '<button class="btn-primary" type="submit" id="submitOrder">Отправить заявку</button>' +
       '</form>';
 
@@ -437,14 +445,8 @@
     var form = $("#checkoutForm");
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
-      var name = $("#cName").value.trim(), contact = $("#cContact").value.trim(), comment = $("#cComment").value.trim();
-      state.draft = { name: name, contact: contact, comment: comment };
-      var ok = true;
-      $("#fName").classList.toggle("error", !name);
-      $("#fContact").classList.toggle("error", contact.length < 3);
-      if (!name) { ok = false; $("#cName").focus(); }
-      else if (contact.length < 3) { ok = false; $("#cContact").focus(); }
-      if (!ok) { showToast("Заполните имя и контакт для связи"); return; }
+      if (state.submittingOrder) return;
+      state.draft.comment = ($("#cComment") ? $("#cComment").value : DEFAULT_COMMENT).trim();
       submitOrder();
     });
   }
@@ -462,69 +464,243 @@
     });
     lines.push("");
     lines.push("Итого: " + totalQty + " шт. (" + n + " " + plural(n, ["позиция", "позиции", "позиций"]) + ")");
-    lines.push("Имя: " + state.draft.name);
-    lines.push("Контакт: " + state.draft.contact);
+    lines.push("Имя: " + FIXED_NAME);
+    lines.push("Телефон: " + FIXED_PHONE);
     if (state.draft.comment) lines.push("Комментарий: " + state.draft.comment);
     lines.push("");
     lines.push("Дата: " + new Date().toLocaleString("ru-RU"));
     return lines.join("\n");
   }
 
+  // ------------------------------------------------------------ PDF заказа (1:1 в мм, чёрно-белые контуры)
+  var _pdfAssets = null;
+  function loadScriptOnce(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src; s.async = true;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error("Не удалось загрузить " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function arrayBufferToBase64(buf) {
+    var bytes = new Uint8Array(buf), binary = "", chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+  function ensurePdfAssets() {
+    if (_pdfAssets) return Promise.resolve(_pdfAssets);
+    var jobs = [];
+    if (!window.jspdf || !window.jspdf.jsPDF) jobs.push(loadScriptOnce("vendor/jspdf.umd.min.js"));
+    if (!window.FAVOKA_SHAPES) jobs.push(loadScriptOnce("js/shapes.js"));
+    var regP = fetch("fonts/PT_Sans-Web-Regular.ttf").then(function (r) { if (!r.ok) throw new Error("font regular"); return r.arrayBuffer(); });
+    var boldP = fetch("fonts/PT_Sans-Web-Bold.ttf").then(function (r) { if (!r.ok) throw new Error("font bold"); return r.arrayBuffer(); });
+    return Promise.all(jobs.concat([regP, boldP])).then(function (res) {
+      _pdfAssets = { reg: res[res.length - 2], bold: res[res.length - 1] };
+      return _pdfAssets;
+    });
+  }
+  function addPdfFonts(doc, assets) {
+    doc.addFileToVFS("PTSans-Regular.ttf", arrayBufferToBase64(assets.reg));
+    doc.addFont("PTSans-Regular.ttf", "PTSans", "normal");
+    doc.addFileToVFS("PTSans-Bold.ttf", arrayBufferToBase64(assets.bold));
+    doc.addFont("PTSans-Bold.ttf", "PTSans", "bold");
+  }
+  function buildOrderPDF(cart, assets) {
+    var JsPDF = window.jspdf.jsPDF;
+    var shapes = window.FAVOKA_SHAPES || {};
+    var doc = null;
+    var M = 14;    // поля страницы, мм
+    var CAP = 30;  // место под подпись, мм
+    cart.forEach(function (it) {
+      var p = BY_SLUG[it.slug], sh = shapes[it.slug];
+      if (!p || !sh || !sh.pts || sh.pts.length < 3) return;
+      var pts = sh.pts;
+      var minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+      for (var i = 0; i < pts.length; i++) {
+        var x = pts[i][0], y = pts[i][1];
+        if (x < minx) minx = x; if (x > maxx) maxx = x;
+        if (y < miny) miny = y; if (y > maxy) maxy = y;
+      }
+      var w = maxx - minx, h = maxy - miny;
+      var pageW = Math.max(120, Math.ceil(w + 2 * M + 10));
+      var pageH = Math.ceil(M + h + CAP + M);
+      var fmt = [pageW, pageH];
+      if (!doc) {
+        doc = new JsPDF({ unit: "mm", format: fmt, orientation: "portrait", compress: true });
+        addPdfFonts(doc, assets);
+      } else {
+        doc.addPage(fmt, "portrait");
+      }
+      var ox = (pageW - w) / 2 - minx;  // 1:1 в миллиметрах
+      var oy = M - miny;
+      // контур фигуры: чёрная обводка без заливки, замкнутый векторный путь
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.25);
+      doc.setLineJoin("round");
+      doc.setLineCap("round");
+      var deltas = [];
+      for (var k = 1; k < pts.length; k++) deltas.push([pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]]);
+      deltas.push([pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]]);
+      doc.lines(deltas, ox + pts[0][0], oy + pts[0][1], [1, 1], "S", true);
+      // отверстия (например, в шарике домика) — тоже контуром
+      var holes = sh.holes || [];
+      for (var j = 0; j < holes.length; j++) {
+        doc.circle(ox + holes[j].x, oy + holes[j].y, holes[j].r, "S");
+      }
+      // подпись под фигурой: количество и артикул
+      var capY = M + h + 12;
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("PTSans", "bold");
+      doc.setFontSize(24);
+      doc.text(it.qty + " шт.", pageW / 2, capY, { align: "center" });
+      doc.setFont("PTSans", "normal");
+      doc.setFontSize(9);
+      doc.text(p.sku + " · " + p.name + " · " + p.w + " × " + p.h + " мм", pageW / 2, capY + 7.5, { align: "center" });
+    });
+    if (!doc) throw new Error("Пустой заказ");
+    var d = new Date();
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
+    return { blob: doc.output("blob"), filename: "zakaz-favoka-" + stamp + ".pdf" };
+  }
+
+  function telegramConfigured() {
+    return !!(CFG.telegram && CFG.telegram.botToken && CFG.telegram.chatId);
+  }
+  function sendPdfToTelegram(blob, filename, caption) {
+    if (!telegramConfigured()) return Promise.resolve("not_configured");
+    return new Promise(function (resolve) {
+      var finished = false;
+      var timer = setTimeout(function () { if (!finished) { finished = true; resolve("failed"); } }, 9000);
+      function finish(status) { if (!finished) { finished = true; clearTimeout(timer); resolve(status); } }
+      try {
+        var fd = new FormData();
+        fd.append("chat_id", String(CFG.telegram.chatId));
+        fd.append("caption", caption.length > 1024 ? caption.slice(0, 1020) + "…" : caption);
+        fd.append("document", new File([blob], filename, { type: "application/pdf" }));
+        // mode:"no-cors": запрос уходит в Telegram, ответ браузер не показывает
+        fetch("https://api.telegram.org/bot" + CFG.telegram.botToken + "/sendDocument", {
+          method: "POST", body: fd, mode: "no-cors"
+        }).then(function () { finish("sent"); }, function () { finish("failed"); });
+      } catch (e) {
+        finish("failed");
+      }
+    });
+  }
+
+  function downloadPdf() {
+    if (!state.pdfBlob) return;
+    var url = URL.createObjectURL(state.pdfBlob);
+    var a = document.createElement("a");
+    a.href = url; a.download = state.pdfName || "zakaz-favoka.pdf";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 8000);
+  }
+
   function submitOrder() {
+    if (state.submittingOrder || !state.cart.length) return;
+    state.submittingOrder = true;
+    var btn = $("#submitOrder");
+    if (btn) { btn.disabled = true; btn.classList.add("loading"); btn.textContent = "Формируем PDF…"; }
+    var cartSnapshot = state.cart.slice();
     state.orderText = buildOrderText();
-    try { localStorage.setItem(ORDER_KEY, state.orderText); } catch (e) {}
-    state.orderSuccess = true;
-    // cart becomes empty: the order is fixed in the text
-    state.cart = [];
-    saveCart();
-    renderDrawer();
-    var db = $("#drawerBody"); if (db) db.scrollTop = 0;
-    showToast("Заявка готова — скопируйте и отправьте нам");
+    ensurePdfAssets().then(function (assets) {
+      var pdf = buildOrderPDF(cartSnapshot, assets);
+      state.pdfBlob = pdf.blob;
+      state.pdfName = pdf.filename;
+      return sendPdfToTelegram(pdf.blob, pdf.filename, state.orderText);
+    }).then(function (status) {
+      state.pdfStatus = status;
+      try { localStorage.setItem(ORDER_KEY, state.orderText); } catch (e) {}
+      if (status !== "failed") {
+        state.cart = [];
+        saveCart();
+        state.draft.comment = DEFAULT_COMMENT;
+      }
+      state.orderSuccess = true;
+      renderDrawer();
+      var db = $("#drawerBody"); if (db) db.scrollTop = 0;
+      showToast(status === "sent" ? "Заявка отправлена в Telegram" : (status === "failed" ? "PDF готов, но отправить не удалось" : "PDF с заказом готов"));
+    }).catch(function (err) {
+      if (window.console && console.error) console.error(err);
+      showToast("Не удалось сформировать PDF. Попробуйте ещё раз.");
+      if (btn) { btn.disabled = false; btn.classList.remove("loading"); btn.textContent = "Отправить заявку"; }
+    }).then(function () { state.submittingOrder = false; });
   }
 
   function orderSuccessHTML() {
-    var wa = "", tg = "", mail = "";
     var t = state.orderText || "";
-    if (CFG.whatsapp) wa = "https://wa.me/" + encodeURIComponent(CFG.whatsapp) + "?text=" + encodeURIComponent(t);
-    if (CFG.telegram) tg = "https://t.me/share/url?url=" + encodeURIComponent("https://favoka.ru") + "&text=" + encodeURIComponent(t);
-    if (CFG.email) mail = "mailto:" + CFG.email + "?subject=" + encodeURIComponent("Заявка с сайта Фавока") + "&body=" + encodeURIComponent(t);
+    var st = state.pdfStatus || "not_configured";
+    var sent = st === "sent", failed = st === "failed", notConf = !telegramConfigured();
+    var title = sent ? "Заявка отправлена!" : (failed ? "PDF готов, но не отправлен" : "PDF с заказом готов!");
+    var icon = failed
+      ? '<svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M12 7v6M12 16.5v.3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    var desc;
+    if (sent) desc = "PDF с фигурками и количеством отправлен в Telegram-бот заказов. Копия файла — по кнопке ниже.";
+    else if (failed) desc = "Не получилось отправить файл в Telegram. Скачайте PDF и отправьте его в чат вручную или попробуйте ещё раз.";
+    else desc = (notConf ? "PDF сформирован. Скачайте файл и отправьте его в Telegram-бот заказов." : "Скачайте PDF и отправьте его в Telegram-бот заказов.") + " Внутри — чёрно-белые контуры фигур в кривых и количество под каждой.";
     return (
-      '<div class="order-success">' +
-        '<div class="success-icon"><svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
-        '<h3>Заявка готова!</h3>' +
-        '<p>Мы сохранили её в этом браузере. Скопируйте текст и отправьте нам удобным способом — менеджер свяжется с вами, уточнит детали и рассчитает заказ.</p>' +
-        '<textarea class="order-text" id="orderText" readonly>' + esc(t) + '</textarea>' +
+      '<div class="order-success' + (failed ? ' failed' : '') + '">' +
+        '<div class="success-icon">' + icon + '</div>' +
+        '<h3>' + title + '</h3>' +
+        '<p>' + desc + '</p>' +
         '<div class="order-btns">' +
-          '<button class="btn-primary sm" type="button" id="copyOrder"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Скопировать заявку</button>' +
-          (wa ? '<a class="btn-primary light sm" href="' + wa + '" target="_blank" rel="noopener">Отправить в WhatsApp</a>' : '') +
-          (tg ? '<a class="btn-primary light sm" href="' + tg + '" target="_blank" rel="noopener">Отправить в Telegram</a>' : '') +
-          (mail ? '<a class="btn-primary light sm" href="' + mail + '">Отправить на e-mail</a>' : '') +
-          '<button class="btn-ghost" type="button" id="finishOrder">Продолжить покупки</button>' +
+          '<button class="btn-primary sm" type="button" id="downloadPdf"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Скачать PDF</button>' +
+          (failed ? '<button class="btn-primary light sm" type="button" id="retrySend">Отправить в Telegram ещё раз</button>' : '') +
+        '</div>' +
+        '<details class="order-details"><summary>Текст заявки</summary>' +
+          '<textarea class="order-text" id="orderText" readonly>' + esc(t) + '</textarea>' +
+          '<button class="btn-ghost" type="button" id="copyOrder">Скопировать текст заявки</button>' +
+        '</details>' +
+        '<div class="order-btns" style="margin-top:12px">' +
+          '<button class="btn-ghost" type="button" id="finishOrder">' + (failed ? 'Вернуться в корзину' : 'Продолжить покупки') + '</button>' +
         '</div>' +
       '</div>'
     );
   }
 
   function bindOrderSuccess() {
+    var dl = $("#downloadPdf");
+    if (dl) dl.addEventListener("click", downloadPdf);
     var copyBtn = $("#copyOrder");
     if (copyBtn) copyBtn.addEventListener("click", function () {
       var text = state.orderText || "";
-      function done() { showToast("Заявка скопирована в буфер обмена"); }
+      function done() { showToast("Текст заявки скопирован"); }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(done, fallback);
       } else fallback();
       function fallback() {
-        var ta = $("#orderText"); ta.focus(); ta.select();
+        var ta = $("#orderText"); if (!ta) return; ta.focus(); ta.select();
         try { document.execCommand("copy"); done(); } catch (e) { showToast("Выделите текст и скопируйте вручную"); }
       }
     });
+    var retry = $("#retrySend");
+    if (retry) retry.addEventListener("click", function () {
+      if (!state.pdfBlob) return;
+      retry.disabled = true; retry.textContent = "Отправляем…";
+      sendPdfToTelegram(state.pdfBlob, state.pdfName, state.orderText).then(function (status) {
+        state.pdfStatus = status;
+        if (status === "sent") { state.cart = []; saveCart(); state.draft.comment = DEFAULT_COMMENT; }
+        renderDrawer();
+        var db = $("#drawerBody"); if (db) db.scrollTop = 0;
+        showToast(status === "sent" ? "Отправлено в Telegram" : "Снова не удалось отправить");
+      });
+    });
     var fin = $("#finishOrder");
-    if (fin) fin.addEventListener("click", function () { closeDrawer(); if (state.view !== "catalog") location.hash = "#/"; });
+    if (fin) fin.addEventListener("click", function () {
+      var wasFailed = state.pdfStatus === "failed";
+      closeDrawer();
+      if (wasFailed) { openDrawer(); return; }
+      if (state.view !== "catalog") location.hash = "#/";
+    });
   }
 
   function openDrawer() {
     state.orderSuccess = false;
-    if (!state.cart.length) state.draft = state.draft || { name: "", contact: "", comment: "" };
     renderDrawer();
     $("#drawer").classList.add("open");
     $("#drawer").setAttribute("aria-hidden", "false");
