@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 import json, os
 import numpy as np
 
@@ -60,7 +60,7 @@ ITEMS = [
  ("klenovyy-list", "u155", "Кленовый лист", "Растения"),
  ("dubovyy-list", "u207", "Дубовый лист", "Растения"),
  ("yabloko", "u184", "Яблоко", "Растения"),
- ("grusha", "u197", "Груша", "Растения"),
+ ("raketa", "u197", "Ракета", "Транспорт"),
  ("kaktus", "u323", "Кактус", "Растения"),
  ("derevo-v-gorshke", "u215", "Дерево в горшке", "Растения"),
  ("tyulpan", "u343", "Тюльпан", "Растения"),
@@ -98,7 +98,7 @@ ITEMS = [
 DELETED = {"u083", "u322", "u257", "u258"}   # FV-35, FV-61, FV-66, FV-67
 
 # поворот / отражение фигуры
-ORIENT = {"u187": "rot180", "u256": "flipx", "u242": "rot180", "u276": "rot90cw"}
+ORIENT = {"u187": "rot180", "u256": "flipx", "u242": "rot180", "u276": "rot180"}
 
 def _transform(pts, mode):
     arr = np.array(pts, dtype=float)

@@ -516,35 +516,36 @@
     var CAP = 30;  // место под подпись, мм
     cart.forEach(function (it) {
       var p = BY_SLUG[it.slug], sh = shapes[it.slug];
-      if (!p || !sh || !sh.pts || sh.pts.length < 3) return;
-      var pts = sh.pts;
-      var minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
-      for (var i = 0; i < pts.length; i++) {
-        var x = pts[i][0], y = pts[i][1];
-        if (x < minx) minx = x; if (x > maxx) maxx = x;
-        if (y < miny) miny = y; if (y > maxy) maxy = y;
-      }
-      var w = maxx - minx, h = maxy - miny;
+      if (!p || !sh || !sh.cmds || sh.cmds.length < 3) return;
+      // шейп — точные кривые (M / L / C / Z) из исходного файла CorelDRAW, в мм от левого верхнего угла
+      var w = sh.w, h = sh.h;
       var pageW = Math.max(120, Math.ceil(w + 2 * M + 10));
       var pageH = Math.ceil(M + h + CAP + M);
       var fmt = [pageW, pageH];
+      var orient = pageW >= pageH ? "landscape" : "portrait";
       if (!doc) {
-        doc = new JsPDF({ unit: "mm", format: fmt, orientation: "portrait", compress: true });
+        doc = new JsPDF({ unit: "mm", format: fmt, orientation: orient, compress: true });
         addPdfFonts(doc, assets);
       } else {
-        doc.addPage(fmt, "portrait");
+        doc.addPage(fmt, orient);
       }
-      var ox = (pageW - w) / 2 - minx;  // 1:1 в миллиметрах
-      var oy = M - miny;
-      // контур фигуры: чёрная обводка без заливки, замкнутый векторный путь
+      var ox = (pageW - w) / 2;  // 1:1 в миллиметрах
+      var oy = M;
+      // контур фигуры: чёрная обводка без заливки, замкнутый векторный путь (кривые Безье)
       doc.setDrawColor(0, 0, 0);
       doc.setLineWidth(0.25);
       doc.setLineJoin("round");
       doc.setLineCap("round");
-      var deltas = [];
-      for (var k = 1; k < pts.length; k++) deltas.push([pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]]);
-      deltas.push([pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]]);
-      doc.lines(deltas, ox + pts[0][0], oy + pts[0][1], [1, 1], "S", true);
+      var path = [];
+      for (var q = 0; q < sh.cmds.length; q++) {
+        var c = sh.cmds[q], op = c[0];
+        if (op === "M") path.push({ op: "m", c: [ox + c[1], oy + c[2]] });
+        else if (op === "L") path.push({ op: "l", c: [ox + c[1], oy + c[2]] });
+        else if (op === "C") path.push({ op: "c", c: [ox + c[1], oy + c[2], ox + c[3], oy + c[4], ox + c[5], oy + c[6]] });
+        else if (op === "Z") path.push({ op: "h" });
+      }
+      doc.path(path);
+      doc.stroke();
       // отверстия (например, в шарике домика) — тоже контуром
       var holes = sh.holes || [];
       for (var j = 0; j < holes.length; j++) {
@@ -759,7 +760,29 @@
     }
   }
 
-  function init() {
+  // ------------------------------------------------------------ пароль на вход
+  var LOCK_KEY = "favoka_access_v1";
+  var ALLOWED_PASSWORDS = [
+    "587587",
+    "89199927000", "9199927000", "+79199927000", "79199927000",
+    "89999889123", "9999889123", "+79999889123", "79999889123"
+  ];
+  function normalizePass(v) {
+    return String(v || "").replace(/[\s\-()\u00A0]/g, "").trim();
+  }
+  function isUnlocked() {
+    try { return localStorage.getItem(LOCK_KEY) === "granted"; } catch (e) { return false; }
+  }
+  function grantAccess() {
+    try { localStorage.setItem(LOCK_KEY, "granted"); } catch (e) {}
+  }
+  function lockSite() {
+    try { localStorage.removeItem(LOCK_KEY); } catch (e) {}
+    location.reload();
+  }
+  function startApp() {
+    document.body.classList.remove("locked");
+    var ls = $("#lockScreen"); if (ls) ls.hidden = true;
     $("#year").textContent = new Date().getFullYear();
     initSearch();
     $("#cartBtn").addEventListener("click", openDrawer);
@@ -771,7 +794,31 @@
     updateBadge();
     window.addEventListener("hashchange", router);
     router();
-    // if fonts/layout shift, make sure first image loaded nicely (no-op)
+    var lockBtn = $("#lockSite"); if (lockBtn) lockBtn.addEventListener("click", lockSite);
+  }
+  function initLock() {
+    var form = $("#lockForm"), input = $("#lockInput"), err = $("#lockError");
+    if (!form || !input) { startApp(); return; }
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 80);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = normalizePass(input.value);
+      if (v !== "" && ALLOWED_PASSWORDS.indexOf(v) !== -1) {
+        grantAccess();
+        startApp();
+      } else {
+        if (err) err.hidden = false;
+        input.value = "";
+        try { input.focus(); } catch (e2) {}
+        var card = form.closest(".lock-card");
+        if (card) { card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); }
+      }
+    });
+    input.addEventListener("input", function () { if (err) err.hidden = true; });
+  }
+  function init() {
+    if (isUnlocked()) startApp();
+    else initLock();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
