@@ -2428,6 +2428,36 @@
   function normalizePass(v) {
     return String(v || "").replace(/[\s\-()\u00A0]/g, "").trim();
   }
+  // полноэкранный режим: при успешном входе (клик/Enter — жест пользователя) прячем адресную строку браузера;
+  // Esc — стандартный выход из полноэкранного режима силами браузера
+  function enterFullscreen() {
+    try {
+      var el = document.documentElement;
+      if (document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement) return;
+      var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (!req) return;
+      var p = req.call(el, { navigationUI: "hide" });
+      if (p && p.then) p.then(function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, function () {});
+    } catch (e) {}
+  }
+  var _fsRetryHandler = null, _fsRetryTimer = null;
+  function enterFullscreenOnLogin() {
+    enterFullscreen();
+    // если браузер не дал войти в полный экран с первого раза — пробуем ещё раз при первом касании/клике (пока не вышли)
+    try {
+      if (_fsRetryHandler) { document.removeEventListener("pointerdown", _fsRetryHandler, true); _fsRetryHandler = null; }
+      if (_fsRetryTimer) { clearTimeout(_fsRetryTimer); _fsRetryTimer = null; }
+      if (document.fullscreenElement) return;
+      _fsRetryHandler = function () {
+        document.removeEventListener("pointerdown", _fsRetryHandler, true); _fsRetryHandler = null;
+        enterFullscreen();
+      };
+      document.addEventListener("pointerdown", _fsRetryHandler, true);
+      _fsRetryTimer = setTimeout(function () {
+        if (_fsRetryHandler) { document.removeEventListener("pointerdown", _fsRetryHandler, true); _fsRetryHandler = null; }
+      }, 4000);
+    } catch (e) {}
+  }
   function isUnlocked() {
     return unlocked === true;
   }
@@ -2597,6 +2627,9 @@
     var form = $("#lockForm"), input = $("#lockInput"), err = $("#lockError");
     if (!form || !input) { startApp(); return; }
     initLockScene();   // сезонная анимация вокруг окна входа (снежинки / лепестки / зелень / листья)
+    // первый же клик/тап по экрану входа — во весь экран (адресная строка браузера скрывается)
+    var lsEl = $("#lockScreen");
+    if (lsEl) lsEl.addEventListener("pointerdown", function () { enterFullscreen(); }, { once: true });
     // заранее загружаем запись голоса (и на всякий случай будим список голосов браузера)
     preloadWrongVoice();
     try { if (window.speechSynthesis) { window.speechSynthesis.getVoices(); } } catch (e) {}
@@ -2608,6 +2641,7 @@
         if (_sayTimer) { clearTimeout(_sayTimer); _sayTimer = null; }   // отменить отложенную фразу, если она ещё не сказана
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e0) {}
         grantAccess(v === ADMIN_PASS);
+        enterFullscreenOnLogin();   // сайт открывается во весь экран (без адресной строки); Esc — выход из полного экрана
         startApp(true);
       } else {
         if (err) err.hidden = false;
