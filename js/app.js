@@ -1183,8 +1183,8 @@
       var ctx = _errAudioCtx;
       if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
       var t0 = ctx.currentTime;
-      // 1) воздушная волна «лист → мозаика» (0…3 с)
-      var dur = 3.0;
+      // 1) воздушная волна «лист → мозаика» (0…1.85 с — под длительность заставки без паузы)
+      var dur = 1.85;
       var len = Math.floor(ctx.sampleRate * dur);
       var buf = ctx.createBuffer(1, len, ctx.sampleRate);
       var data = buf.getChannelData(0);
@@ -1192,35 +1192,35 @@
       var src = ctx.createBufferSource(); src.buffer = buf;
       var bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 0.7;
       bp.frequency.setValueAtTime(480, t0);
-      bp.frequency.exponentialRampToValueAtTime(3400, t0 + 1.5);
+      bp.frequency.exponentialRampToValueAtTime(3400, t0 + 0.9);
       bp.frequency.exponentialRampToValueAtTime(2100, t0 + dur);
       var g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.085, t0 + 0.9);
-      g.gain.exponentialRampToValueAtTime(0.05, t0 + 1.8);
+      g.gain.exponentialRampToValueAtTime(0.085, t0 + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.05, t0 + 1.1);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       src.connect(bp); bp.connect(g); g.connect(ctx.destination);
       src.start(t0); src.stop(t0 + dur + 0.05);
-      // 2) россыпь стеклянных «капель»: сборка (0.08…1.6 с), затем раскрытие (1.7…2.7 с)
+      // 2) россыпь стеклянных «капель»: сборка (0.06…0.85 с), затем раскрытие (0.9…1.6 с)
       var scale = [1318.5, 1568.0, 1760.0, 2093.0, 2349.3, 2637.0, 3136.0, 3520.0, 4186.0];
       function pick() { return scale[(Math.random() * scale.length) | 0] * (Math.random() < 0.25 ? 0.5 : 1); }
       var n1 = 16, k;
       for (k = 0; k < n1; k++) {
-        var tt = t0 + 0.08 + Math.random() * 1.45;
+        var tt = t0 + 0.06 + Math.random() * 0.82;
         var dens = 0.04 + Math.random() * 0.05;
-        _glassTing(ctx, tt, pick(), dens, 0.28 + Math.random() * 0.3, Math.random() * 1.4 - 0.7);
+        _glassTing(ctx, tt, pick(), dens, 0.25 + Math.random() * 0.28, Math.random() * 1.4 - 0.7);
       }
-      // восходящее арпеджио в момент, когда мозаика собралась
+      // восходящее арпеджио в момент, когда мозаика собралась и сразу раскрывается
       [1568.0, 1975.5, 2349.3, 2637.0, 3136.0].forEach(function (f, j) {
-        _glassTing(ctx, t0 + 1.42 + j * 0.06, f, 0.075, 0.5, -0.5 + j * 0.25);
+        _glassTing(ctx, t0 + 0.84 + j * 0.05, f, 0.075, 0.42, -0.5 + j * 0.25);
       });
       // раскрытие: чуть более редкие и звонкие капли + мягкий финальный «шиммер»
       for (k = 0; k < 12; k++) {
-        var tt2 = t0 + 1.72 + Math.random() * 1.05;
-        _glassTing(ctx, tt2, pick() * 1.25, 0.035 + Math.random() * 0.035, 0.35 + Math.random() * 0.35, Math.random() * 1.4 - 0.7);
+        var tt2 = t0 + 0.95 + Math.random() * 0.65;
+        _glassTing(ctx, tt2, pick() * 1.25, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.3, Math.random() * 1.4 - 0.7);
       }
       [1046.5, 1318.5, 1568.0, 2093.0].forEach(function (f, j) {
-        _glassTing(ctx, t0 + 2.42 + j * 0.07, f, 0.05, 0.55, -0.3 + j * 0.2);
+        _glassTing(ctx, t0 + 1.42 + j * 0.06, f, 0.05, 0.45, -0.3 + j * 0.2);
       });
     } catch (e) {}
   }
@@ -1253,11 +1253,12 @@
     for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
       var x = c * cell + cell / 2, y = r * cell + cell / 2;
       var d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / maxD;
-      var appear = Math.min(1.12, 0.03 + d * 0.6 + Math.random() * 0.24);       // сборка: от центра к краям
-      var vanish = Math.min(2.50, 1.70 + d * 0.58 + Math.random() * 0.24);       // раскрытие «штор»: от центра к краям
+      // без паузы: волна сборки сразу переходит в волну раскрытия (мозаика собралась — тут же расходится)
+      var appear = Math.min(0.62, 0.02 + d * 0.46 + Math.random() * 0.16);       // сборка: от центра к краям (~0.02…0.92 с)
+      var vanish = Math.min(1.34, 0.80 + d * 0.42 + Math.random() * 0.14);       // раскрытие «штор»: стартует с 0.80 с, тоже от центра
       tiles.push({ x: x, y: y, col: PAL[(Math.random() * PAL.length) | 0], a: appear, b: vanish, rot: (Math.random() - 0.5) * 1.0, drift: 0.35 + Math.random() * 0.65, white: Math.random() < 0.07 });
     }
-    var TOTAL = 3000, start = performance.now(), raf = 0, finished = false;
+    var TOTAL = 1850, start = performance.now(), raf = 0, finished = false;
     function easeOutBack(p) { var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
     function easeInCubic(p) { return p * p * p; }
     function rr(c2, x0, y0, w0, h0, rd) {
@@ -1281,15 +1282,15 @@
       ctx.clearRect(0, 0, W, H);
       // «белый лист»: в начале непрозрачный, затем (1.55→1.95 с) тает — сайт проявляется под плитками,
       // а плитки расходятся от центра, как шторы, и мозаика исчезает, открывая страницу
-      var sheetA = t <= 1.55 ? 1 : Math.max(0, 1 - (t - 1.55) / 0.40);
+      var sheetA = t <= 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.36);
       sheetA = sheetA * sheetA * (3 - 2 * sheetA);
       if (sheetA > 0.002) { ctx.fillStyle = "rgba(253,250,244," + sheetA + ")"; ctx.fillRect(0, 0, W, H); }
       var gap = Math.max(1.6, cell * 0.08);
       for (var i = 0; i < tiles.length; i++) {
         var q = tiles[i];
-        var pa = (t - q.a) / 0.34;
+        var pa = (t - q.a) / 0.30;
         if (pa <= 0) continue;
-        var pd = (t - q.b) / 0.44;
+        var pd = (t - q.b) / 0.42;
         if (pd >= 1) continue;
         var sc, al;
         if (pa < 1) { sc = Math.max(0, easeOutBack(pa)); al = Math.min(1, pa * 2.4); } else { sc = 1; al = 1; }
