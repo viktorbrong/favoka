@@ -122,6 +122,12 @@
     return list.sort(SORTS[state.sort].fn);
   }
 
+  function syncTopbarHeight() {
+    var tb = document.querySelector(".topbar");
+    var h = tb ? Math.round(tb.getBoundingClientRect().height) : 100;
+    document.documentElement.style.setProperty("--topbar-h", h + "px");
+  }
+
   // кнопка в шапке: «Экстра» (открыть «Другие формочки») / «Прошлое» (вернуться назад с этой страницы)
   function updateExtraBtn() {
     var b = $("#extraBtn"); if (!b) return;
@@ -222,13 +228,14 @@
 
     var app = $("#app");
     app.innerHTML =
+      '<div class="cat-sticky" id="catSticky">' +
       '<section class="cat-head">' +
         '<div>' +
           (wantExtra
             ? '<h1>Другие формочки</h1>' +
               '<p>Новогодняя коллекция: ' + src.length + ' формочек для мозаики из колотого камня, стекла и декора — шары, снежинки, ёлочки, снеговики, звёзды, подарки и сказочные герои. Общая толщина ≈ 7&nbsp;мм.</p>'
             : '<h1>Формочки для мозаики<span class="hide-sm"> и декора</span></h1>' +
-              '<p>Фигурки из натуральной фанеры: сверху ободок, снизу — цельное фанерное дно. Общая толщина ≈ 7&nbsp;мм. Насыпайте колотый камень или стекло — и мозаика готова.</p>') +
+              '<p>Фигурки из натуральной фанеры: сверху ободок, снизу — цельное фанерное дно. Общая толщина ≈ 7&nbsp;мм.</p>') +
         '</div>' +
         '<span class="leaf-note"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zm0 0c2-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' + (wantExtra ? 'Новогодняя коллекция · ' + src.length + ' форм' : 'Фанера 4 + 4 мм · ' + src.length + ' форм') + '</span>' +
       '</section>' +
@@ -243,8 +250,10 @@
           '<label class="sort-wrap"><span>Сортировка:</span><select id="sortSelect" aria-label="Сортировка">' + sortOpts + '</select></label>' +
         '</div>' +
       '</div>' +
+      '</div>' +
       '<div class="grid" id="grid"></div>';
 
+    syncTopbarHeight();
     $("#grid").innerHTML = gridHTML();
     updateCount();
 
@@ -412,6 +421,7 @@
     initGallery(p);
     initProductControls(p);
     updateExtraBtn();
+    syncTopbarHeight();
     window.scrollTo(0, 0);
   }
 
@@ -929,7 +939,9 @@
   }
 
   // ------------------------------------------------------------ пароль на вход
-  var LOCK_KEY = "favoka_access_v1";
+  // Пароль спрашивается при КАЖДОМ открытии сайта/приложения и не запоминается между запусками
+  // (раньше он сохранялся в localStorage и второй раз не спрашивался — это убрано).
+  var unlocked = false;
   var ALLOWED_PASSWORDS = [
     "587587",
     "89199927000", "9199927000", "+79199927000", "79199927000",
@@ -939,13 +951,14 @@
     return String(v || "").replace(/[\s\-()\u00A0]/g, "").trim();
   }
   function isUnlocked() {
-    try { return localStorage.getItem(LOCK_KEY) === "granted"; } catch (e) { return false; }
+    return unlocked === true;
   }
   function grantAccess() {
-    try { localStorage.setItem(LOCK_KEY, "granted"); } catch (e) {}
+    unlocked = true;
   }
   function lockSite() {
-    try { localStorage.removeItem(LOCK_KEY); } catch (e) {}
+    unlocked = false;
+    try { localStorage.removeItem("favoka_access_v1"); } catch (e) {}
     location.reload();
   }
   // ------------------------------------------------------------ счётчик посещений (бегущие цифры в подвале)
@@ -985,9 +998,14 @@
   function startApp() {
     document.body.classList.remove("locked");
     var ls = $("#lockScreen"); if (ls) ls.hidden = true;
+    // старое «запомнить пароль» больше не используется
+    try { localStorage.removeItem("favoka_access_v1"); } catch (e) {}
     $("#year").textContent = new Date().getFullYear();
     initVisitCounter();
     initSearch();
+    syncTopbarHeight();
+    window.addEventListener("resize", syncTopbarHeight);
+    window.addEventListener("load", syncTopbarHeight);
     var exb = $("#extraBtn"); if (exb) exb.addEventListener("click", onExtraBtnClick);
     $("#cartBtn").addEventListener("click", openDrawer);
     $("#drawerClose").addEventListener("click", closeDrawer);
