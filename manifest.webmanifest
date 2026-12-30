@@ -3,8 +3,7 @@
   "short_name": "Фавока",
   "description": "Фанерные формочки для мозаики из колотого камня и стекла",
   "start_url": "./",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "display": "standalone",
   "background_color": "#f6f0e6",
   "theme_color": "#f6f0e6",
   "icons": [
