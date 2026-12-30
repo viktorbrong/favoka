@@ -101,6 +101,7 @@ DELETED = {
     # FV-10 Динозаврик, FV-13 Белка, FV-29 Пингвин, FV-31 Орёл, FV-36 Кит,
     # FV-39 Дельфинчик, FV-41 Черепашка, FV-54 Цветок с листьями,
     # FV-56 Ангел со звездой, FV-75 Фургончик
+    "u343", "u356",                   # FV-50 Тюльпан, FV-51 Тюльпан изогнутый
 }
 
 # поворот / отражение фигуры
@@ -200,17 +201,17 @@ NEW23 = [
     ("zhirafik",            "Жирафик",               "Звери"),
     ("olen",                "Олень",                 "Звери"),
     ("los",                 "Лось",                  "Звери"),
-    ("kozlik",              "Козлик",                "Звери"),
+    ("kozlik",              "Лошадка",               "Звери"),
     ("poni",                "Пони",                  "Звери"),
     ("mishka",              "Мишка",                 "Звери"),
     ("myshonok",            "Мышонок",               "Звери"),
     ("yagnyonok",           "Ягнёнок",               "Звери"),
     ("tirannozavr",         "Тираннозавр",           "Звери"),
     ("koshka",              "Кошечка",               "Кошки"),
-    ("kot-polosatik",       "Кот-полосатик",         "Кошки"),
+    ("kot-polosatik",       "Тигр",                  "Звери"),
     ("cherepakha-morskaya", "Черепаха морская",     "Морские"),
     ("kityonok",            "Китёнок",               "Морские"),
-    ("rybka",               "Рыбка",                 "Морские"),
+    ("rybka",               "Самолёт",               "Транспорт"),
     ("domik-s-truboy",      "Домик с трубой",        "Сказка"),
     ("babochka-krapivnitsa", "Бабочка-крапивница",   "Сказка"),
     ("snegovik-v-shlyape",  "Снеговик в шляпе",      "Сказка"),
@@ -221,11 +222,15 @@ NEW23 = [
     ("tulpan-korona",       "Тюльпан-корона",        "Растения"),
     ("tulpan-zubchatyy",    "Тюльпан зубчатый",      "Растения"),
 ]
+# удалённые из партии 2 (номера не сдвигаются)
+NEW23_DEL = {"snegovik-v-shlyape", "tulpan-ostrolist", "tulpan-stroynyy", "tulpan-zubchatyy"}
 new23_path = os.path.join(PROJ, "build", "data", "new2023_pieces.json")
 if os.path.exists(new23_path):
     np23 = json.load(open(new23_path, encoding="utf-8"))
     base = max(int(it["sku"].split("-")[1]) for it in items)
     for k, (slug, name, cat) in enumerate(NEW23):
+        if slug in NEW23_DEL:
+            continue
         c = np23[slug]
         gid = "n23_" + slug
         sh = {

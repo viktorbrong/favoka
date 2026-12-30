@@ -410,26 +410,6 @@
   "h": 176
  },
  {
-  "id": 50,
-  "slug": "tyulpan",
-  "gid": "u343",
-  "name": "Тюльпан",
-  "category": "Растения",
-  "sku": "FV-50",
-  "w": 91,
-  "h": 229
- },
- {
-  "id": 51,
-  "slug": "tyulpan-izognutyy",
-  "gid": "u356",
-  "name": "Тюльпан изогнутый",
-  "category": "Растения",
-  "sku": "FV-51",
-  "w": 106,
-  "h": 230
- },
- {
   "id": 52,
   "slug": "tsvetok",
   "gid": "u398",
@@ -876,8 +856,8 @@
   "name": "Петух",
   "category": "Птицы",
   "sku": "FV-102",
-  "w": 175,
-  "h": 200
+  "w": 200,
+  "h": 175
  },
  {
   "id": 103,
@@ -953,11 +933,11 @@
   "id": 110,
   "slug": "kozlik",
   "gid": "n23_kozlik",
-  "name": "Козлик",
+  "name": "Лошадка",
   "category": "Звери",
   "sku": "FV-110",
-  "w": 144,
-  "h": 170
+  "w": 170,
+  "h": 144
  },
  {
   "id": 111,
@@ -1023,8 +1003,8 @@
   "id": 117,
   "slug": "kot-polosatik",
   "gid": "n23_kot-polosatik",
-  "name": "Кот-полосатик",
-  "category": "Кошки",
+  "name": "Тигр",
+  "category": "Звери",
   "sku": "FV-117",
   "w": 108,
   "h": 167
@@ -1053,8 +1033,8 @@
   "id": 120,
   "slug": "rybka",
   "gid": "n23_rybka",
-  "name": "Рыбка",
-  "category": "Морские",
+  "name": "Самолёт",
+  "category": "Транспорт",
   "sku": "FV-120",
   "w": 150,
   "h": 101
@@ -1080,16 +1060,6 @@
   "h": 110
  },
  {
-  "id": 123,
-  "slug": "snegovik-v-shlyape",
-  "gid": "n23_snegovik-v-shlyape",
-  "name": "Снеговик в шляпе",
-  "category": "Сказка",
-  "sku": "FV-123",
-  "w": 110,
-  "h": 151
- },
- {
   "id": 124,
   "slug": "snegovik-v-kolpake",
   "gid": "n23_snegovik-v-kolpake",
@@ -1110,26 +1080,6 @@
   "h": 180
  },
  {
-  "id": 126,
-  "slug": "tulpan-ostrolist",
-  "gid": "n23_tulpan-ostrolist",
-  "name": "Тюльпан-остролист",
-  "category": "Растения",
-  "sku": "FV-126",
-  "w": 77,
-  "h": 180
- },
- {
-  "id": 127,
-  "slug": "tulpan-stroynyy",
-  "gid": "n23_tulpan-stroynyy",
-  "name": "Тюльпан стройный",
-  "category": "Растения",
-  "sku": "FV-127",
-  "w": 70,
-  "h": 165
- },
- {
   "id": 128,
   "slug": "tulpan-korona",
   "gid": "n23_tulpan-korona",
@@ -1137,16 +1087,6 @@
   "category": "Растения",
   "sku": "FV-128",
   "w": 86,
-  "h": 170
- },
- {
-  "id": 129,
-  "slug": "tulpan-zubchatyy",
-  "gid": "n23_tulpan-zubchatyy",
-  "name": "Тюльпан зубчатый",
-  "category": "Растения",
-  "sku": "FV-129",
-  "w": 82,
   "h": 170
  }
 ]

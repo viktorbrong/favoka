@@ -149,6 +149,38 @@
     if (btn) btn.setAttribute("aria-label", "Фото на карточках: " + CAPTIONS[ci] + ". Нажмите, чтобы сменить");
   }
 
+  // прокрутка строки категорий перетаскиванием мышью (на телефоне работает обычный свайп)
+  var chipsDraggedAt = 0;
+  function initChipsDrag(box) {
+    if (!box) return;
+    var down = false, moved = false, startX = 0, startLeft = 0, pid = null;
+    box.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "touch") return;
+      if (e.button !== undefined && e.button !== 0) return;
+      down = true; moved = false; startX = e.clientX; startLeft = box.scrollLeft; pid = e.pointerId;
+    });
+    box.addEventListener("pointermove", function (e) {
+      if (!down) return;
+      var dx = e.clientX - startX;
+      if (!moved && Math.abs(dx) > 6) {
+        moved = true; box.classList.add("dragging");
+        try { box.setPointerCapture(pid); } catch (err) {}
+      }
+      if (moved) { box.scrollLeft = startLeft - dx; if (e.cancelable) e.preventDefault(); }
+    });
+    function end(e) {
+      if (!down) return;
+      down = false;
+      box.classList.remove("dragging");
+      try { if (pid != null && box.hasPointerCapture && box.hasPointerCapture(pid)) box.releasePointerCapture(pid); } catch (err) {}
+      if (moved) chipsDraggedAt = Date.now();
+      moved = false;
+    }
+    box.addEventListener("pointerup", end);
+    box.addEventListener("pointercancel", end);
+    box.addEventListener("lostpointercapture", end);
+  }
+
   function renderCatalog() {
     state.view = "catalog";
     document.body.setAttribute("data-view", "catalog");
@@ -187,9 +219,11 @@
     $("#grid").innerHTML = gridHTML();
     updateCount();
 
+    initChipsDrag($(".chips", app));
     // events
     $$(".chip", app).forEach(function (ch) {
       ch.addEventListener("click", function () {
+        if (Date.now() - chipsDraggedAt < 350) return;
         state.category = ch.getAttribute("data-cat");
         $$(".chip", app).forEach(function (c) { c.classList.toggle("active", c === ch); });
         $("#grid").innerHTML = gridHTML();
@@ -246,7 +280,7 @@
     state.view = "product";
     document.body.setAttribute("data-view", "product");
     state.currentSlug = slug;
-    state.galleryIdx = 0;
+    state.galleryIdx = state.cardImg || 0;   // открыть ту же фотографию, которая была на превью карточки
     document.title = p.name + " — формочка для мозаики из фанеры, толщина ≈ 7 мм | Фавока";
     var slides = p.imgs.map(function (src, i) {
       return '<div class="slide"><img src="' + src + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[i] + '" draggable="false" width="900" height="900"></div>';
@@ -349,7 +383,7 @@
     var track = $("#gTrack"), counter = $("#gCounter"), caption = $("#gCaption");
     var dots = $$("#gDots .g-dot"), thumbs = $$("#gThumbs .g-thumb"), prev = $("#gPrev"), next = $("#gNext");
     var n = p.imgs.length;
-    var idx = 0;
+    var idx = Math.max(0, Math.min(n - 1, state.galleryIdx || 0));
     function setActive(i) {
       idx = Math.max(0, Math.min(n - 1, i));
       state.galleryIdx = idx;
@@ -387,7 +421,12 @@
       if (e.key === "ArrowLeft") { e.preventDefault(); go(idx - 1); }
       if (e.key === "ArrowRight") { e.preventDefault(); go(idx + 1); }
     });
-    setActive(0);
+    setActive(idx);
+    // сразу прокрутить ленту к нужному фото (тому, что было на превью)
+    function syncTrack() { if (document.body.contains(track)) track.scrollLeft = idx * track.clientWidth; }
+    syncTrack();
+    requestAnimationFrame(syncTrack);
+    setTimeout(syncTrack, 80);
   }
 
   function initProductControls(p) {

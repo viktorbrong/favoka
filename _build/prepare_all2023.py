@@ -186,6 +186,26 @@ def flatten_cmds(cmds, step=0.25):
     return [[round(x, 2), round(y, 2)] for x, y in pts]
 
 
+ROTATE = {"kozlik": "ccw", "petukh": "cw"}   # ccw — повернуть на 90° влево, cw — на 90° вправо
+
+def rotate_cmds_90(cm, mode, W, H):
+    out = []
+    for c in cm:
+        if c[0] == "Z":
+            out.append(["Z"])
+        else:
+            vals = []
+            for i in range(1, len(c), 2):
+                x, y = c[i], c[i + 1]
+                if mode == "cw":      # по часовой стрелке
+                    nx, ny = H - y, x
+                else:                  # против часовой (влево)
+                    nx, ny = y, W - x
+                vals.extend([round(nx, 2), round(ny, 2)])
+            out.append([c[0]] + vals)
+    return out
+
+
 def build_entry(slug, pid, oi, cav_idx, name, cat, out):
     d = get_d(pid)
     path = parse_path(d)
@@ -224,6 +244,15 @@ def build_entry(slug, pid, oi, cav_idx, name, cat, out):
         ok = bx0 >= -0.6 and by0 >= -0.6 and bx1 <= w + 0.6 and by1 <= h + 0.6
         if not ok:
             print("  WARNING cavity %d of %s outside outer bbox: %.1f..%.1f x %.1f..%.1f (w=%.1f h=%.1f)" % (i, slug, bx0, bx1, by0, by1, w, h))
+    mode = ROTATE.get(slug)
+    if mode:
+        outer_n = rotate_cmds_90(outer_n, mode, w, h)
+        cavs_n = [rotate_cmds_90(c, mode, w, h) for c in cavs_n]
+        bx0, by0, bx1, by1 = cmds_bbox(outer_n)
+        outer_n = norm_cmds(outer_n, 1, 1, bx0, by0)
+        cavs_n = [norm_cmds(c, 1, 1, bx0, by0) for c in cavs_n]
+        w, h = h, w
+        print("  rotated %s (%s) -> %s x %s" % (slug, mode, w, h))
     entry = {
         "pathid": pid, "name": name, "category": cat,
         "w": w, "h": h,
