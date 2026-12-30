@@ -155,9 +155,40 @@
       b.setAttribute("aria-label", (n > 0 ? "В корзине " + n + " шт.: " : "Добавить в корзину: ") + ((BY_SLUG[b.getAttribute("data-slug")] || {}).name || ""));
     });
   }
+  function bumpCardCart(slug) {
+    $$('.card-cart[data-slug="' + slug + '"]').forEach(function (b) {
+      var num = b.querySelector(".card-cart-num");
+      if (num && !num.hidden) { num.classList.remove("pop"); void num.offsetWidth; num.classList.add("pop"); }
+    });
+  }
+  // левая кнопка по корзинке в карточке: +1 (1 → 2 → 3 → 4 …), правая: −1 (… → 1 → 0, при нуле — убрать)
+  var _lpFired = false;   // на телефоне: долгое нажатие = «правая кнопка» (уменьшить)
+  var _lastTouchAt = 0;
+  function incFromCard(slug) {
+    var p = BY_SLUG[slug]; if (!p) return 0;
+    var n = Math.min(999, cartQtyOf(slug) + 1);
+    addToCart(slug, n);
+    showToast("В корзине: " + p.name + " — " + n + " шт.");
+    bumpCardCart(slug);
+    return n;
+  }
+  function decFromCard(slug) {
+    var p = BY_SLUG[slug]; if (!p) return 0;
+    var cur = cartQtyOf(slug); if (cur <= 0) return 0;
+    var n = cur - 1;
+    if (n <= 0) {
+      setCartQty(slug, 0);
+      showToast("Убрано из корзины: " + p.name);
+    } else {
+      addToCart(slug, n);
+      showToast("В корзине: " + p.name + " — " + n + " шт.");
+      bumpCardCart(slug);
+    }
+    return n;
+  }
 
   function cardCartBtn(p, inCart, extraClass) {
-    return '<button class="card-cart' + (extraClass ? ' ' + extraClass : '') + (inCart > 0 ? ' has' : '') + '" type="button" data-slug="' + p.slug + '" aria-label="' + (inCart > 0 ? 'В корзине ' + inCart + ' шт.: ' : 'Добавить в корзину: ') + esc(p.name) + '" title="Добавить в корзину">' +
+    return '<button class="card-cart' + (extraClass ? ' ' + extraClass : '') + (inCart > 0 ? ' has' : '') + '" type="button" data-slug="' + p.slug + '" aria-label="' + (inCart > 0 ? 'В корзине ' + inCart + ' шт.: ' : 'Добавить в корзину: ') + esc(p.name) + '" title="ЛКМ — +1 в корзину, ПКМ — −1">' +
       CART_ICON_SVG +
       '<span class="card-cart-num"' + (inCart > 0 ? '' : ' hidden') + '>' + (inCart > 0 ? inCart : '') + '</span>' +
     '</button>';
@@ -1016,15 +1047,39 @@
       return list[0];
     } catch (e) { return null; }
   }
-  function sayWrongPassword() {
+  // заранее записанный нежный женский голос (нейроголос, audio/wrong-password.mp3);
+  // синтез браузера — только запасной вариант, если файл не загрузился/не проигрался
+  var _wrongVoice = null;
+  function preloadWrongVoice() {
+    try {
+      if (!_wrongVoice) {
+        _wrongVoice = new Audio("audio/wrong-password.mp3");
+        _wrongVoice.preload = "auto";
+        try { _wrongVoice.load(); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function sayWrongPasswordFallback() {
     try {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
       var u = new SpeechSynthesisUtterance("Пароль введён неправильно");
-      u.lang = "ru-RU"; u.rate = 0.97; u.pitch = 1.15; u.volume = 1;
+      u.lang = "ru-RU"; u.rate = 0.95; u.pitch = 1.1; u.volume = 1;
       var v = pickRuVoice(); if (v) { u.voice = v; if (v.lang) u.lang = v.lang; }
       window.speechSynthesis.cancel();
       setTimeout(function () { try { window.speechSynthesis.speak(u); } catch (e) {} }, 40);
     } catch (e) {}
+  }
+  function sayWrongPassword() {
+    try {
+      preloadWrongVoice();
+      if (_wrongVoice) {
+        try { _wrongVoice.pause(); _wrongVoice.currentTime = 0; } catch (e0) {}
+        var pr = _wrongVoice.play();
+        if (pr && pr.then) pr.then(function () {}, function () { sayWrongPasswordFallback(); });
+        return;
+      }
+    } catch (e1) {}
+    sayWrongPasswordFallback();
   }
 
   // «полустеклянный» звук появления мозаики (~3 с): шумовой «вууш» + россыпь стеклянных
@@ -1279,11 +1334,10 @@
       var cartBtn = t.closest(".card-cart");
       if (cartBtn) {
         e.preventDefault(); e.stopPropagation();
+        if (_lpFired) return;   // это было долгое нажатие на телефоне (уменьшение) — не добавляем
         var slug = cartBtn.getAttribute("data-slug");
-        var p = BY_SLUG[slug]; if (!p) return;
-        var nq = Math.min(999, cartQtyOf(slug) + 1);
-        addToCart(slug, nq);
-        showToast("В корзине: " + p.name + " — " + nq + " шт.");
+        if (!BY_SLUG[slug]) return;
+        incFromCard(slug);
         var svg = cartBtn.querySelector("svg");
         if (svg) { svg.style.transform = "scale(1.25)"; setTimeout(function () { svg.style.transform = ""; }, 140); }
         return;
@@ -1295,6 +1349,47 @@
         if (sl) location.hash = "#/p/" + encodeURIComponent(sl);
       }
     });
+    // правая кнопка мыши по корзинке в карточке: −1 шт. (4 → 3 → 2 → 1 → убрать)
+    appEl && appEl.addEventListener("contextmenu", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var cartBtn = t.closest(".card-cart");
+      if (!cartBtn) return;
+      e.preventDefault(); e.stopPropagation();
+      if (Date.now() - _lastTouchAt < 1500) return;   // на телефоне уменьшение делает долгое нажатие, не дублируем
+      var slug = cartBtn.getAttribute("data-slug");
+      decFromCard(slug);
+    });
+    // на телефоне «правой кнопки» нет: долгое нажатие (~0,55 с) на корзинке уменьшает количество
+    var _lpTimer = null, _lpStart = null;
+    function lpCancel() { if (_lpTimer) { clearTimeout(_lpTimer); _lpTimer = null; } _lpStart = null; }
+    if (appEl) {
+      appEl.addEventListener("touchstart", function (e) {
+        var t = e.target;
+        var cartBtn = t && t.closest && t.closest(".card-cart");
+        if (!cartBtn || !e.touches || e.touches.length !== 1) return;
+        _lastTouchAt = Date.now();
+        _lpFired = false;
+        _lpStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        var slug = cartBtn.getAttribute("data-slug");
+        if (_lpTimer) clearTimeout(_lpTimer);
+        _lpTimer = setTimeout(function () {
+          _lpTimer = null; _lpStart = null; _lpFired = true;
+          decFromCard(slug);
+          try { if (navigator.vibrate) navigator.vibrate(18); } catch (e0) {}
+        }, 550);
+      }, { passive: true });
+      appEl.addEventListener("touchmove", function (e) {
+        if (!_lpTimer || !_lpStart || !e.touches || !e.touches[0]) return;
+        if (Math.abs(e.touches[0].clientX - _lpStart.x) > 10 || Math.abs(e.touches[0].clientY - _lpStart.y) > 10) lpCancel();
+      }, { passive: true });
+      appEl.addEventListener("touchend", function () {
+        var fired = _lpFired;
+        lpCancel();
+        if (fired) setTimeout(function () { _lpFired = false; }, 450);   // чтобы следующий обычный тап сработал
+      }, { passive: true });
+      appEl.addEventListener("touchcancel", function () { lpCancel(); setTimeout(function () { _lpFired = false; }, 450); }, { passive: true });
+    }
     $("#cartBtn").addEventListener("click", openDrawer);
     $("#drawerClose").addEventListener("click", closeDrawer);
     $("#overlay").addEventListener("click", closeDrawer);
@@ -1309,7 +1404,8 @@
   function initLock() {
     var form = $("#lockForm"), input = $("#lockInput"), err = $("#lockError");
     if (!form || !input) { startApp(); return; }
-    // заранее будим список голосов, чтобы для ошибки сразу подобрался русский женский голос
+    // заранее загружаем запись голоса (и на всякий случай будим список голосов браузера)
+    preloadWrongVoice();
     try { if (window.speechSynthesis) { window.speechSynthesis.getVoices(); } } catch (e) {}
     setTimeout(function () { try { input.focus(); } catch (e) {} }, 80);
     form.addEventListener("submit", function (e) {
