@@ -517,6 +517,11 @@ a.btn-primary{text-decoration:none}
 .footer-inner{max-width:1240px;margin:0 auto;padding:30px 20px 26px;display:grid;grid-template-columns:1.1fr .9fr;gap:26px}
 .footer-brand strong{font-family:var(--serif);font-size:24px;color:#fdf6ea}
 .footer-logo{display:block;height:96px;width:auto}
+/* логотип в подвале — ссылка на официальный сайт favoka.art */
+.footer-logo-link{display:inline-block;border-radius:12px;text-decoration:none;transition:transform .18s ease,opacity .18s ease,filter .18s ease;-webkit-tap-highlight-color:transparent}
+.footer-logo-link:hover{opacity:.92;transform:translateY(-2px);filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.footer-logo-link:active{transform:translateY(0) scale(.98)}
+.footer-logo-link:focus-visible{outline:2px solid #fdf6ea;outline-offset:4px}
 .footer-brand p{margin:8px 0 0;font-size:14px;color:#c9b79f;max-width:420px}
 .footer-info p{margin:0 0 7px;font-size:13.5px;color:#c9b79f}
 .footer-copy{margin-top:14px !important;color:#9a8872 !important;font-size:12.5px !important}
