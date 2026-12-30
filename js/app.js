@@ -70,6 +70,7 @@
   function saveCart() {
     try { localStorage.setItem(CART_KEY, JSON.stringify(state.cart)); } catch (e) {}
     updateBadge();
+    updateCardCartButtons();
   }
   function cartCount() { return state.cart.reduce(function (s, i) { return s + i.qty; }, 0); }
   function addToCart(slug, qty) {
@@ -137,19 +138,52 @@
     b.classList.toggle("on-extra", onExtra);
   }
 
+  var CART_ICON_SVG = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 5h2.2l2.1 10.2a2 2 0 0 0 2 1.6h6.9a2 2 0 0 0 2-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="20" r="1.5" fill="currentColor"/><circle cx="17.5" cy="20" r="1.5" fill="currentColor"/></svg>';
+
+  function cartQtyOf(slug) {
+    var n = 0;
+    state.cart.forEach(function (i) { if (i.slug === slug) n = i.qty; });
+    return n;
+  }
+  // цифры «сколько в корзине» на кнопках-корзинках в карточках каталога
+  function updateCardCartButtons() {
+    $$(".card-cart").forEach(function (b) {
+      var n = cartQtyOf(b.getAttribute("data-slug"));
+      var num = b.querySelector(".card-cart-num");
+      if (num) { num.hidden = !(n > 0); num.textContent = n > 0 ? String(n) : ""; }
+      b.classList.toggle("has", n > 0);
+      b.setAttribute("aria-label", (n > 0 ? "В корзине " + n + " шт.: " : "Добавить в корзину: ") + ((BY_SLUG[b.getAttribute("data-slug")] || {}).name || ""));
+    });
+  }
+
+  function cardCartBtn(p, inCart, extraClass) {
+    return '<button class="card-cart' + (extraClass ? ' ' + extraClass : '') + (inCart > 0 ? ' has' : '') + '" type="button" data-slug="' + p.slug + '" aria-label="' + (inCart > 0 ? 'В корзине ' + inCart + ' шт.: ' : 'Добавить в корзину: ') + esc(p.name) + '" title="Добавить в корзину">' +
+      CART_ICON_SVG +
+      '<span class="card-cart-num"' + (inCart > 0 ? '' : ' hidden') + '>' + (inCart > 0 ? inCart : '') + '</span>' +
+    '</button>';
+  }
+
   function cardHTML(p) {
     var ci = state.cardImg || 0;
+    var href = "#/p/" + encodeURIComponent(p.slug);
+    var inCart = cartQtyOf(p.slug);
     return (
-      '<a class="card" href="#/p/' + encodeURIComponent(p.slug) + '" data-slug="' + p.slug + '">' +
+      '<article class="card" data-slug="' + p.slug + '">' +
         '<div class="card-img">' +
-          '<img src="' + p.imgs[ci] + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[ci] + '" loading="lazy" decoding="async" width="420" height="420">' +
+          '<a class="card-img-link" href="' + href + '" aria-label="' + esc(p.name) + ' — открыть карточку">' +
+            '<img src="' + p.imgs[ci] + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[ci] + '" loading="lazy" decoding="async" width="420" height="420">' +
+          '</a>' +
           '<span class="sku-chip">Арт. ' + esc(p.sku) + '</span>' +
+          cardCartBtn(p, inCart, 'card-cart-img') +   /* на телефоне — кружок в углу картинки */
         '</div>' +
         '<div class="card-body">' +
-          '<div class="card-name">' + esc(p.name) + '</div>' +
+          '<div class="card-head">' +
+            '<a class="card-name" href="' + href + '">' + esc(p.name) + '</a>' +
+            cardCartBtn(p, inCart, 'card-cart-body') +  /* на ПК — продолговатая кнопка справа от названия */
+          '</div>' +
           '<div class="card-meta"><span class="size">' + sizeText(p) + '</span><span class="thick">≈ 7 мм</span></div>' +
         '</div>' +
-      '</a>'
+      '</article>'
     );
   }
 
@@ -938,6 +972,229 @@
     }
   }
 
+  // ------------------------------------------------------------ звук ошибки + голос «Пароль введён неправильно»
+  var _errAudioCtx = null;
+  function playErrorBuzz() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!_errAudioCtx) _errAudioCtx = new AC();
+      var ctx = _errAudioCtx;
+      if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
+      var t0 = ctx.currentTime;
+      // короткое дребезжащее «тр-р»: два низких толчка расстроенными пилами
+      [[0, 165, 0.17, 0.16], [0.2, 135, 0.24, 0.15]].forEach(function (p) {
+        [1, 1.07].forEach(function (det, k) {
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = "sawtooth";
+          o.frequency.setValueAtTime(p[1] * det, t0 + p[0]);
+          o.frequency.exponentialRampToValueAtTime(p[1] * det * 0.68, t0 + p[0] + p[2]);
+          g.gain.setValueAtTime(0.0001, t0 + p[0]);
+          g.gain.exponentialRampToValueAtTime(p[3] / (k + 1), t0 + p[0] + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + p[0] + p[2]);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(t0 + p[0]); o.stop(t0 + p[0] + p[2] + 0.02);
+        });
+      });
+    } catch (e) {}
+  }
+  function pickRuVoice() {
+    try {
+      var vs = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];
+      var ru = vs.filter(function (v) { return /^ru/i.test(v.lang || ""); });
+      if (!ru.length) return null;
+      // приятный женский голос: сначала известные женские голоса, мужские — в самый конец
+      var female = ["irina", "milena", "svetlana", "daria", "alena", "katya", "oksana", "yana", "tatyana", "tatiana", "elena", "лена", "ирина", "female", "женск", "google", "yandex", "microsoft"];
+      var male = ["dmitry", "dmitri", "pavel", "artem", "artemiy", "aleksandr", "alexander", "yuri", "yuriy", "maksim", "maxim", "male", "мужск"];
+      var list = ru.filter(function (v) { var n = (v.name || "").toLowerCase(); return !male.some(function (m) { return n.indexOf(m) !== -1; }); });
+      if (!list.length) list = ru;
+      for (var i = 0; i < female.length; i++) {
+        for (var j = 0; j < list.length; j++) {
+          if ((list[j].name || "").toLowerCase().indexOf(female[i]) !== -1) return list[j];
+        }
+      }
+      return list[0];
+    } catch (e) { return null; }
+  }
+  function sayWrongPassword() {
+    try {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+      var u = new SpeechSynthesisUtterance("Пароль введён неправильно");
+      u.lang = "ru-RU"; u.rate = 0.97; u.pitch = 1.15; u.volume = 1;
+      var v = pickRuVoice(); if (v) { u.voice = v; if (v.lang) u.lang = v.lang; }
+      window.speechSynthesis.cancel();
+      setTimeout(function () { try { window.speechSynthesis.speak(u); } catch (e) {} }, 40);
+    } catch (e) {}
+  }
+
+  // «полустеклянный» звук появления мозаики (~3 с): шумовой «вууш» + россыпь стеклянных
+  // звоночков-капель (негармонические обертоны, как у стекла) + восходящее арпеджио в середине
+  function _glassTing(ctx, t, f, vol, dur, pan) {
+    var out = ctx.createGain(); out.gain.value = 1;
+    var node = out;
+    if (ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = pan || 0; out.connect(p); p.connect(ctx.destination); node = out; }
+    else { out.connect(ctx.destination); }
+    var nyq = (ctx.sampleRate || 48000) * 0.42;
+    [[1, 1], [2.756, 0.32], [5.404, 0.12]].forEach(function (h) {
+      if (f * h[0] > nyq) return;   // выше предела слышимости/Найквиста — пропускаем
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f * h[0], t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * h[1]), t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * (h[0] === 1 ? 1 : 0.55));
+      o.connect(g); g.connect(out);
+      o.start(t); o.stop(t + dur + 0.05);
+    });
+  }
+  function playMosaicGlassSound() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!_errAudioCtx) _errAudioCtx = new AC();
+      var ctx = _errAudioCtx;
+      if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
+      var t0 = ctx.currentTime;
+      // 1) воздушная волна «лист → мозаика» (0…3 с)
+      var dur = 3.0;
+      var len = Math.floor(ctx.sampleRate * dur);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      var src = ctx.createBufferSource(); src.buffer = buf;
+      var bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 0.7;
+      bp.frequency.setValueAtTime(480, t0);
+      bp.frequency.exponentialRampToValueAtTime(3400, t0 + 1.5);
+      bp.frequency.exponentialRampToValueAtTime(2100, t0 + dur);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.085, t0 + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.05, t0 + 1.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(bp); bp.connect(g); g.connect(ctx.destination);
+      src.start(t0); src.stop(t0 + dur + 0.05);
+      // 2) россыпь стеклянных «капель»: сборка (0.08…1.6 с), затем раскрытие (1.7…2.7 с)
+      var scale = [1318.5, 1568.0, 1760.0, 2093.0, 2349.3, 2637.0, 3136.0, 3520.0, 4186.0];
+      function pick() { return scale[(Math.random() * scale.length) | 0] * (Math.random() < 0.25 ? 0.5 : 1); }
+      var n1 = 16, k;
+      for (k = 0; k < n1; k++) {
+        var tt = t0 + 0.08 + Math.random() * 1.45;
+        var dens = 0.04 + Math.random() * 0.05;
+        _glassTing(ctx, tt, pick(), dens, 0.28 + Math.random() * 0.3, Math.random() * 1.4 - 0.7);
+      }
+      // восходящее арпеджио в момент, когда мозаика собралась
+      [1568.0, 1975.5, 2349.3, 2637.0, 3136.0].forEach(function (f, j) {
+        _glassTing(ctx, t0 + 1.42 + j * 0.06, f, 0.075, 0.5, -0.5 + j * 0.25);
+      });
+      // раскрытие: чуть более редкие и звонкие капли + мягкий финальный «шиммер»
+      for (k = 0; k < 12; k++) {
+        var tt2 = t0 + 1.72 + Math.random() * 1.05;
+        _glassTing(ctx, tt2, pick() * 1.25, 0.035 + Math.random() * 0.035, 0.35 + Math.random() * 0.35, Math.random() * 1.4 - 0.7);
+      }
+      [1046.5, 1318.5, 1568.0, 2093.0].forEach(function (f, j) {
+        _glassTing(ctx, t0 + 2.42 + j * 0.07, f, 0.05, 0.55, -0.3 + j * 0.2);
+      });
+    } catch (e) {}
+  }
+
+  // «мозаика из белого листа» при верном пароле (~3 с):
+  // сначала на белом листе от центра к краям вырастают цветные плитки-чипы (палитра «Фавоки»),
+  // затем мозаика раскрывается от центра и сайт проявляется.
+  function playMosaicIntro(done) {
+    var reduce = false;
+    try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+    var old = document.getElementById("mosaicIntro"); if (old) old.remove();
+    document.body.classList.remove("intro-open");
+    if (reduce) { if (done) done(); return; }
+    var wrap = document.createElement("div");
+    wrap.id = "mosaicIntro"; wrap.className = "mosaic-intro"; wrap.setAttribute("aria-hidden", "true");
+    var cv = document.createElement("canvas"); wrap.appendChild(cv);
+    document.body.appendChild(wrap);
+    document.body.classList.add("intro-open");
+    var ctx = cv.getContext("2d");
+    var DPR = Math.min(2, window.devicePixelRatio || 1);
+    var W = window.innerWidth, H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    cv.style.width = W + "px"; cv.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    var PAL = ["#005a61", "#0a727a", "#16908f", "#0b6468", "#0e7f83", "#d94c16", "#e8682f", "#f08a4b", "#c9431a", "#f3e6d0", "#e6d2b4", "#fbf6ee", "#d8c19c", "#7fa89a", "#a9c7bd", "#e7b25a", "#f4cf8a", "#6b4a2f", "#8c6239"];
+    var cell = W < 640 ? 24 : 34;
+    var cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
+    var cx = W / 2, cy = H / 2, maxD = Math.sqrt(cx * cx + cy * cy);
+    var tiles = [];
+    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+      var x = c * cell + cell / 2, y = r * cell + cell / 2;
+      var d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / maxD;
+      var appear = Math.min(1.12, 0.03 + d * 0.6 + Math.random() * 0.24);       // сборка: от центра к краям
+      var vanish = Math.min(2.52, 1.74 + d * 0.58 + Math.random() * 0.24);       // раскрытие: тоже от центра
+      tiles.push({ x: x, y: y, col: PAL[(Math.random() * PAL.length) | 0], a: appear, b: vanish, rot: (Math.random() - 0.5) * 1.0, drift: 0.35 + Math.random() * 0.65, white: Math.random() < 0.07 });
+    }
+    var TOTAL = 3000, start = performance.now(), raf = 0, finished = false;
+    function easeOutBack(p) { var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
+    function easeInCubic(p) { return p * p * p; }
+    function rr(c2, x0, y0, w0, h0, rd) {
+      c2.beginPath();
+      c2.moveTo(x0 + rd, y0); c2.lineTo(x0 + w0 - rd, y0); c2.quadraticCurveTo(x0 + w0, y0, x0 + w0, y0 + rd);
+      c2.lineTo(x0 + w0, y0 + h0 - rd); c2.quadraticCurveTo(x0 + w0, y0 + h0, x0 + w0 - rd, y0 + h0);
+      c2.lineTo(x0 + rd, y0 + h0); c2.quadraticCurveTo(x0, y0 + h0, x0, y0 + h0 - rd);
+      c2.lineTo(x0, y0 + rd); c2.quadraticCurveTo(x0, y0, x0 + rd, y0); c2.closePath();
+    }
+    function finish() {
+      if (finished) return; finished = true;
+      if (raf) cancelAnimationFrame(raf);
+      document.body.classList.remove("intro-open");
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (done) done();
+    }
+    function frame(now) {
+      if (finished) return;
+      var t = (now - start) / 1000;
+      ctx.fillStyle = "#fdfaf4"; ctx.fillRect(0, 0, W, H);   // белый лист
+      var gap = Math.max(1.6, cell * 0.08);
+      for (var i = 0; i < tiles.length; i++) {
+        var q = tiles[i];
+        var pa = (t - q.a) / 0.34;
+        if (pa <= 0) continue;
+        var pd = (t - q.b) / 0.42;
+        if (pd >= 1) continue;
+        var sc, al;
+        if (pa < 1) { sc = Math.max(0, easeOutBack(pa)); al = Math.min(1, pa * 2.4); } else { sc = 1; al = 1; }
+        var dx = 0, dy = 0, rot = 0;
+        if (pd > 0) {
+          var e = easeInCubic(pd);
+          sc *= (1 - e); al *= (1 - e);
+          dx = (q.x - cx) * 0.10 * e * q.drift;
+          dy = (q.y - cy) * 0.10 * e * q.drift;
+          rot = q.rot * e;
+        }
+        if (sc <= 0.002 || al <= 0.002) continue;
+        var s = (cell - gap) * sc;
+        ctx.save();
+        ctx.globalAlpha = al;
+        ctx.translate(q.x + dx, q.y + dy);
+        ctx.rotate(rot);
+        ctx.fillStyle = q.white ? "#ffffff" : q.col;
+        rr(ctx, -s / 2, -s / 2, s, s, Math.max(1.5, s * 0.13)); ctx.fill();
+        if (!q.white) {
+          // объём и стеклянный блик
+          var gr = ctx.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2);
+          gr.addColorStop(0, "rgba(255,255,255,.40)"); gr.addColorStop(0.5, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(0,0,0,.12)");
+          ctx.fillStyle = gr; ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,.28)";
+          rr(ctx, -s / 2 + s * 0.13, -s / 2 + s * 0.12, s * 0.30, s * 0.15, s * 0.06); ctx.fill();
+        }
+        ctx.restore();
+      }
+      // мягкая светлая вуаль, тающая к концу
+      var veil = Math.max(0, 1 - t / 2.9) * 0.10;
+      if (veil > 0.003) { ctx.fillStyle = "rgba(255,252,245," + veil + ")"; ctx.fillRect(0, 0, W, H); }
+      if (t < TOTAL / 1000) raf = requestAnimationFrame(frame);
+      else finish();
+    }
+    raf = requestAnimationFrame(frame);
+    // страховка: если вкладка была в фоне и кадры не шли — снять оверлей через 3.6 с
+    setTimeout(function () { if ((performance.now() - start) >= TOTAL - 40) finish(); }, TOTAL + 600);
+  }
+
   // ------------------------------------------------------------ пароль на вход
   // Пароль спрашивается при КАЖДОМ открытии сайта/приложения и не запоминается между запусками
   // (раньше он сохранялся в localStorage и второй раз не спрашивался — это убрано).
@@ -995,9 +1252,16 @@
     }).catch(function () {});
   }
 
-  function startApp() {
+  function startApp(withIntro) {
+    var ls = $("#lockScreen");
     document.body.classList.remove("locked");
-    var ls = $("#lockScreen"); if (ls) ls.hidden = true;
+    document.body.classList.remove("unlocking");
+    if (ls) ls.hidden = true;
+    if (withIntro) {
+      // «мозаика из белого листа» (~3 с) + полустеклянный звук
+      playMosaicIntro();
+      playMosaicGlassSound();
+    }
     // старое «запомнить пароль» больше не используется
     try { localStorage.removeItem("favoka_access_v1"); } catch (e) {}
     $("#year").textContent = new Date().getFullYear();
@@ -1007,6 +1271,30 @@
     window.addEventListener("resize", syncTopbarHeight);
     window.addEventListener("load", syncTopbarHeight);
     var exb = $("#extraBtn"); if (exb) exb.addEventListener("click", onExtraBtnClick);
+    // кнопка-корзинка в карточке каталога: +1 шт. в корзину, не открывая карточку
+    var appEl = $("#app");
+    if (appEl) appEl.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var cartBtn = t.closest(".card-cart");
+      if (cartBtn) {
+        e.preventDefault(); e.stopPropagation();
+        var slug = cartBtn.getAttribute("data-slug");
+        var p = BY_SLUG[slug]; if (!p) return;
+        var nq = Math.min(999, cartQtyOf(slug) + 1);
+        addToCart(slug, nq);
+        showToast("В корзине: " + p.name + " — " + nq + " шт.");
+        var svg = cartBtn.querySelector("svg");
+        if (svg) { svg.style.transform = "scale(1.25)"; setTimeout(function () { svg.style.transform = ""; }, 140); }
+        return;
+      }
+      // клик по самой карточке (мимо ссылок и кнопки) — открыть карточку товара
+      var card = t.closest(".card");
+      if (card && !t.closest("a") && !t.closest("button")) {
+        var sl = card.getAttribute("data-slug");
+        if (sl) location.hash = "#/p/" + encodeURIComponent(sl);
+      }
+    });
     $("#cartBtn").addEventListener("click", openDrawer);
     $("#drawerClose").addEventListener("click", closeDrawer);
     $("#overlay").addEventListener("click", closeDrawer);
@@ -1021,19 +1309,24 @@
   function initLock() {
     var form = $("#lockForm"), input = $("#lockInput"), err = $("#lockError");
     if (!form || !input) { startApp(); return; }
+    // заранее будим список голосов, чтобы для ошибки сразу подобрался русский женский голос
+    try { if (window.speechSynthesis) { window.speechSynthesis.getVoices(); } } catch (e) {}
     setTimeout(function () { try { input.focus(); } catch (e) {} }, 80);
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var v = normalizePass(input.value);
       if (v !== "" && ALLOWED_PASSWORDS.indexOf(v) !== -1) {
+        try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e0) {}
         grantAccess();
-        startApp();
+        startApp(true);
       } else {
         if (err) err.hidden = false;
         input.value = "";
         try { input.focus(); } catch (e2) {}
         var card = form.closest(".lock-card");
         if (card) { card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); }
+        playErrorBuzz();       // дребезжащее «тр-р»
+        sayWrongPassword();    // женским голосом: «Пароль введён неправильно»
       }
     });
     input.addEventListener("input", function () { if (err) err.hidden = true; });

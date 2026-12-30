@@ -80,8 +80,12 @@ body.locked .lock-screen{display:flex}
 }
 .lock-field input:focus{border-color:rgba(184,92,43,.6);box-shadow:0 0 0 4px rgba(184,92,43,.13)}
 .lock-error{margin-top:12px;font-size:13.5px;font-weight:600;color:#c0392b}
-.lock-card.shake{animation:shake .34s ease}
-@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+.lock-card.shake{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{0%,100%{transform:translateX(0) rotate(0)}15%{transform:translateX(-11px) rotate(-1.1deg)}30%{transform:translateX(11px) rotate(1.1deg)}45%{transform:translateX(-8px) rotate(-.8deg)}60%{transform:translateX(8px) rotate(.8deg)}75%{transform:translateX(-4px) rotate(-.35deg)}}
+/* «мозаика из белого листа» при входе (рисуется на canvas, ~3 с) */
+.mosaic-intro{position:fixed;inset:0;z-index:300;background:#fdfaf4;overflow:hidden}
+.mosaic-intro canvas{display:block;width:100%;height:100%}
+body.intro-open{overflow:hidden}
 .footer-lock{margin-top:10px;background:none;border:0;padding:0;color:#b7a58e;font-size:12.5px;text-decoration:underline;cursor:pointer}
 .footer-lock:hover{color:#fdf6ea}
 
@@ -189,23 +193,47 @@ body.locked .lock-screen{display:flex}
   background-repeat:no-repeat;background-position:right 14px center;
 }
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(222px,1fr));gap:18px}
-.card{
-  position:relative;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-card);overflow:hidden;
-  border:1px solid var(--line);box-shadow:var(--shadow-sm);
-  transition:transform .18s ease, box-shadow .18s ease, border-color .18s;
-}
+.card{position:relative;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-card);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow-sm);transition:transform .18s ease, box-shadow .18s ease, border-color .18s;cursor:pointer}
 .card:hover{transform:translateY(-4px);box-shadow:var(--shadow-md);border-color:rgba(184,92,43,.28)}
 .card:active{transform:translateY(-1px) scale(.99)}
 .card-img{position:relative;aspect-ratio:1/1;background:#e7d7c1;overflow:hidden}
-.card-img img{width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
+.card-img-link{display:block;width:100%;height:100%}
+.card-img img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
 .card:hover .card-img img{transform:scale(1.045)}
 .sku-chip{
-  position:absolute;top:10px;left:10px;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700;
+  position:absolute;top:10px;left:10px;z-index:2;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700;
   background:rgba(255,250,242,.92);color:var(--ink-soft);backdrop-filter:blur(6px);letter-spacing:.03em;
   box-shadow:0 2px 8px rgba(40,25,10,.14);
 }
 .card-body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px;flex:1 1 auto}
-.card-name{font-family:var(--serif);font-weight:700;font-size:18px;line-height:1.2;color:var(--ink)}
+.card-head{position:relative;display:block;padding-right:50px}
+.card-name{font-family:var(--serif);font-weight:700;font-size:18px;line-height:1.2;color:var(--ink);text-decoration:none;display:block;min-width:0}
+.card-name:hover{color:var(--accent-dark)}
+/* кнопка-корзинка справа от названия: компактная продолговатая (≈ ширина «≈ 7 мм»), +1 шт. в корзину без перехода в карточку.
+   Абсолютно позиционирована — высота строки с названием и отступ до размеров не меняются. */
+.card-cart{
+  position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  height:27px;min-width:43px;padding:0 10px;border-radius:999px;
+  border:1.5px solid rgba(184,92,43,.45);background:var(--card);color:var(--accent);
+  cursor:pointer;transition:background .15s,color .15s,border-color .15s,transform .12s,box-shadow .15s;
+  -webkit-tap-highlight-color:transparent;box-shadow:0 1px 4px rgba(74,48,22,.10);
+}
+.card-cart-body{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:2}
+.card-cart-body:active{transform:translateY(-50%) scale(.94)}
+.card-cart svg{display:block;width:15px;height:15px;transition:transform .14s ease}
+.card-cart:hover{background:var(--accent-soft);border-color:rgba(184,92,43,.7)}
+.card-cart:active{transform:scale(.94)}
+.card-cart.has{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 2px 7px rgba(184,92,43,.35)}
+.card-cart.has:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.card-cart-num{
+  position:absolute;top:-6px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;
+  background:var(--accent);color:#fff;font-size:10px;font-weight:800;line-height:1;
+  display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--card);
+  box-shadow:0 2px 5px rgba(30,18,8,.25);
+}
+.card-cart.has .card-cart-num{background:#fff;color:var(--accent);border-color:var(--accent)}
+.card-cart-num[hidden]{display:none}
+.card-cart-img{display:none}
 .card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--ink-mute);margin-top:auto;padding-top:4px}
 .card-meta .thick{white-space:nowrap}
 .empty-state{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--ink-soft)}
@@ -495,6 +523,11 @@ a.btn-primary{text-decoration:none}
   .card{border-radius:14px}
   .card-body{padding:8px 8px 9px;gap:2px}
   .card-name{font-size:12.5px;line-height:1.2}
+  .card-head{padding-right:0}
+  .card-cart-body{display:none}
+  .card-cart-img{display:inline-flex;position:absolute;right:7px;bottom:7px;z-index:3;height:38px;min-width:48px;padding:0 11px;box-shadow:0 4px 10px rgba(20,12,4,.35)}
+  .card-cart svg{width:18px;height:18px}
+  .card-cart-num{top:-6px;right:-5px;min-width:19px;height:19px;font-size:10.5px;border-width:1.5px;padding:0 4px}
   .card-meta{font-size:10px;flex-direction:column;align-items:flex-start;gap:1px}
   .sku-chip{font-size:9.5px;padding:3px 7px;top:6px;left:6px}
   .cat-head{margin:2px 0 8px}
