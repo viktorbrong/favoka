@@ -3,10 +3,12 @@
   "use strict";
 
   var DATA = window.FAVOKA_DATA || { categories: [], products: [] };
+  var EXTRA = window.FAVOKA_EXTRA || { categories: [], products: [] };   // «Другие формочки» (кнопка «Экстра»)
   var CFG = window.FAVOKA_CONFIG || {};
   var PRODUCTS = DATA.products || [];
   var BY_SLUG = {};
   PRODUCTS.forEach(function (p) { BY_SLUG[p.slug] = p; });
+  (EXTRA.products || []).forEach(function (p) { BY_SLUG[p.slug] = p; });
 
   var CART_KEY = "favoka_cart_v2";
   var ORDER_KEY = "favoka_last_order_v1";
@@ -32,6 +34,8 @@
     currentSlug: null,
     galleryIdx: 0,
     cardImg: 0,          // какое фото показывать на карточках каталога (0..3), меняется кнопкой «Фото»
+    extraMode: false,    // открыта страница «Другие формочки» (кнопка «Экстра» / «Прошлое»)
+    prevHash: "#/",      // куда вернуться кнопкой «Прошлое»
     restoreScroll: null
   };
   try { state.restoreScroll = Number(sessionStorage.getItem("favoka_cat_scroll") || "") || null; } catch (e) {}
@@ -109,12 +113,22 @@
 
   function filteredProducts() {
     var q = norm(state.query);
-    var list = PRODUCTS.filter(function (p) {
+    var src = state.extraMode ? (EXTRA.products || []) : PRODUCTS;
+    var list = src.filter(function (p) {
       if (state.category !== "Все" && p.category !== state.category) return false;
       if (q && norm(p.name).indexOf(q) === -1) return false;
       return true;
     });
     return list.sort(SORTS[state.sort].fn);
+  }
+
+  // кнопка в шапке: «Экстра» (открыть «Другие формочки») / «Прошлое» (вернуться назад с этой страницы)
+  function updateExtraBtn() {
+    var b = $("#extraBtn"); if (!b) return;
+    var onExtra = !!(state.extraMode && state.view === "catalog");
+    b.textContent = onExtra ? "Прошлое" : "Экстра";
+    b.setAttribute("aria-label", onExtra ? "Вернуться на прошлую страницу" : "Другие формочки — новогодняя коллекция");
+    b.classList.toggle("on-extra", onExtra);
   }
 
   function cardHTML(p) {
@@ -181,13 +195,25 @@
     box.addEventListener("lostpointercapture", end);
   }
 
-  function renderCatalog() {
+  function renderCatalog(extraMode) {
     state.view = "catalog";
+    var wantExtra = !!extraMode;
+    var modeChanged = (wantExtra !== !!state.extraMode);
+    if (modeChanged) {
+      state.category = "Все"; state.query = "";
+      var si = $("#searchInput"); if (si) si.value = "";
+      var sc = $("#searchClear"); if (sc) sc.hidden = true;
+    }
+    state.extraMode = wantExtra;
     document.body.setAttribute("data-view", "catalog");
-    document.title = "Фавока — формочки из фанеры для мозаики и декора";
-    var chips = ['<button class="chip' + (state.category === "Все" ? " active" : "") + '" data-cat="Все" type="button">Все <span>' + PRODUCTS.length + '</span></button>'];
-    DATA.categories.forEach(function (c) {
-      var n = PRODUCTS.filter(function (p) { return p.category === c; }).length;
+    document.body.setAttribute("data-extra", wantExtra ? "1" : "0");
+    var src = wantExtra ? (EXTRA.products || []) : PRODUCTS;
+    var cats = wantExtra ? (EXTRA.categories || []) : DATA.categories;
+    document.title = wantExtra ? "Другие формочки — новогодние формочки для мозаики | Фавока"
+                               : "Фавока — формочки из фанеры для мозаики и декора";
+    var chips = ['<button class="chip' + (state.category === "Все" ? " active" : "") + '" data-cat="Все" type="button">Все <span>' + src.length + '</span></button>'];
+    cats.forEach(function (c) {
+      var n = src.filter(function (p) { return p.category === c; }).length;
       chips.push('<button class="chip' + (state.category === c ? " active" : "") + '" data-cat="' + esc(c) + '" type="button">' + esc(c) + ' <span>' + n + '</span></button>');
     });
     var sortOpts = Object.keys(SORTS).map(function (k) {
@@ -198,10 +224,13 @@
     app.innerHTML =
       '<section class="cat-head">' +
         '<div>' +
-          '<h1>Формочки для мозаики<span class="hide-sm"> и декора</span></h1>' +
-          '<p>Фигурки из натуральной фанеры: сверху ободок, снизу — цельное фанерное дно. Общая толщина ≈ 7&nbsp;мм. Насыпайте колотый камень или стекло — и мозаика готова.</p>' +
+          (wantExtra
+            ? '<h1>Другие формочки</h1>' +
+              '<p>Новогодняя коллекция: ' + src.length + ' формочек для мозаики из колотого камня, стекла и декора — шары, снежинки, ёлочки, снеговики, звёзды, подарки и сказочные герои. Общая толщина ≈ 7&nbsp;мм.</p>'
+            : '<h1>Формочки для мозаики<span class="hide-sm"> и декора</span></h1>' +
+              '<p>Фигурки из натуральной фанеры: сверху ободок, снизу — цельное фанерное дно. Общая толщина ≈ 7&nbsp;мм. Насыпайте колотый камень или стекло — и мозаика готова.</p>') +
         '</div>' +
-        '<span class="leaf-note"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zm0 0c2-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Фанера 4 + 4 мм · ' + PRODUCTS.length + ' форм</span>' +
+        '<span class="leaf-note"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zm0 0c2-5 6-8 10-10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' + (wantExtra ? 'Новогодняя коллекция · ' + src.length + ' форм' : 'Фанера 4 + 4 мм · ' + src.length + ' форм') + '</span>' +
       '</section>' +
       '<div class="chips" role="tablist" aria-label="Категории">' + chips.join("") + '</div>' +
       '<div class="toolbar">' +
@@ -240,7 +269,10 @@
       applyCardImg();
     });
 
-    if (state.restoreScroll != null) {
+    updateExtraBtn();
+    if (modeChanged) {
+      window.scrollTo(0, 0);
+    } else if (state.restoreScroll != null) {
       var y = state.restoreScroll; state.restoreScroll = null;
       requestAnimationFrame(function () { window.scrollTo(0, y); });
     }
@@ -270,7 +302,7 @@
     state.category = "Все"; state.query = "";
     $("#searchInput").value = "";
     $("#searchClear").hidden = true;
-    renderCatalog();
+    renderCatalog(state.extraMode);
   }
 
   // ------------------------------------------------------------ product
@@ -291,12 +323,15 @@
     var thumbs = p.imgs.map(function (src, i) {
       return '<button class="g-thumb' + (i === 0 ? " active" : "") + '" type="button" data-i="' + i + '" aria-label="' + CAPTIONS[i] + '"><img src="' + src + '" alt="" loading="lazy" width="200" height="200"></button>';
     }).join("");
-    var similar = PRODUCTS.filter(function (x) { return x.category === p.category && x.slug !== p.slug; }).slice(0, 12);
+    var pool = p.extra ? (EXTRA.products || []) : PRODUCTS;
+    var similar = pool.filter(function (x) { return x.category === p.category && x.slug !== p.slug; }).slice(0, 12);
     if (similar.length < 6) {
-      PRODUCTS.forEach(function (x) {
+      pool.forEach(function (x) {
         if (similar.length < 10 && x.slug !== p.slug && !similar.some(function (s) { return s.slug === x.slug; })) similar.push(x);
       });
     }
+    var backHref = p.extra ? "#/extra" : "#/";
+    var backText = p.extra ? "Другие формочки" : "Все формочки";
 
     var isChess = p.category === "Шахматы";
     var pSub = isChess
@@ -314,8 +349,8 @@
 
     $("#app").innerHTML =
       '<nav class="crumbs" aria-label="Навигация">' +
-        '<a class="back-link" href="#/" id="backLink">' +
-          '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Все формочки</a>' +
+        '<a class="back-link" href="' + backHref + '" id="backLink">' +
+          '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' + backText + '</a>' +
         '<span class="trail">' + esc(p.category) + ' / ' + esc(p.name) + '</span>' +
       '</nav>' +
       '<div class="product">' +
@@ -376,6 +411,7 @@
 
     initGallery(p);
     initProductControls(p);
+    updateExtraBtn();
     window.scrollTo(0, 0);
   }
 
@@ -865,12 +901,30 @@
         try { sessionStorage.setItem("favoka_cat_scroll", String(window.__catScroll)); } catch (e) {}
       }
       renderProduct(decodeURIComponent(h.slice(4)));
+    } else if (h === "#/extra") {
+      // страница «Другие формочки» (кнопка «Экстра» → «Прошлое»)
+      state.restoreScroll = null;
+      renderCatalog(true);
     } else {
       var saved = null;
       try { saved = Number(sessionStorage.getItem("favoka_cat_scroll") || ""); } catch (e) {}
       // restore only when coming back from a product
       state.restoreScroll = (state.view === "product" && saved) ? saved : null;
-      renderCatalog();
+      renderCatalog(false);
+    }
+  }
+
+  function onExtraBtnClick() {
+    if (state.extraMode && state.view === "catalog") {
+      // «Прошлое» — вернуться туда, откуда пришли на «Другие формочки» (по умолчанию — в каталог)
+      var back = state.prevHash || "#/";
+      if (back === "#/extra") back = "#/";
+      location.hash = back;
+    } else {
+      // «Экстра» — запомнить текущее место и открыть «Другие формочки»
+      var cur = location.hash || "#/";
+      if (cur !== "#/extra") state.prevHash = cur;
+      location.hash = "#/extra";
     }
   }
 
@@ -934,6 +988,7 @@
     $("#year").textContent = new Date().getFullYear();
     initVisitCounter();
     initSearch();
+    var exb = $("#extraBtn"); if (exb) exb.addEventListener("click", onExtraBtnClick);
     $("#cartBtn").addEventListener("click", openDrawer);
     $("#drawerClose").addEventListener("click", closeDrawer);
     $("#overlay").addEventListener("click", closeDrawer);
