@@ -1342,9 +1342,11 @@
     setTimeout(function () { if ((performance.now() - start) >= TOTAL - 40) finish(); }, TOTAL + 600);
   }
 
-  // ------------------------------------------------------------ сезонная анимация на экране входа
-  // зима — падающие снежинки, весна — солнце, лепестки и бабочки, лето — солнце, зелень и бабочки,
-  // осень — летящие осенние листья. Сезон определяется по текущему месяцу.
+  // ------------------------------------------------------------ сезонно-суточная анимация на экране входа
+  // Сезон по месяцу (зима/весна/лето/осень), время суток по часам (утро 5–11, день 11–17, вечер 17–22, ночь 22–5).
+  // Внизу слева — деревня (избы со светящимися окнами, ёлки/деревья, забор), внизу справа — город
+  // (дома с окнами: вечером светится большинство окон, ночью — лишь часть, днём окна не горят).
+  // Небо, земля и погода (снег / лепестки / зелень / листья) зависят и от сезона, и от времени суток.
   var _lockSceneRaf = 0, _lockSceneResize = null;
   function getSeason(d) {
     var m = (d || new Date()).getMonth();
@@ -1352,6 +1354,13 @@
     if (m >= 2 && m <= 4) return "spring";
     if (m >= 5 && m <= 7) return "summer";
     return "autumn";
+  }
+  function getDayPeriod(d) {
+    var h = (d || new Date()).getHours();
+    if (h >= 5 && h < 11) return "morning";
+    if (h >= 11 && h < 17) return "day";
+    if (h >= 17 && h < 22) return "evening";
+    return "night";
   }
   function stopLockScene() {
     if (_lockSceneRaf) { cancelAnimationFrame(_lockSceneRaf); _lockSceneRaf = 0; }
@@ -1366,38 +1375,380 @@
       cv.setAttribute("aria-hidden", "true"); ls.insertBefore(cv, ls.firstChild);
     }
     var ctx = cv.getContext("2d");
-    var season = getSeason();
+    var season = getSeason(), period = getDayPeriod();
+    // вероятность, что окно горит: вечером — большинство, ночью — только часть, днём — не горят
+    var LIT_P = period === "evening" ? 0.62 : period === "night" ? 0.33 : period === "morning" ? 0.10 : 0.0;
     var reduce = false; try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
-    var W = 0, H = 0, DPR = 1, parts = [], t0 = 0;
+    var W = 0, H = 0, DPR = 1, gh = 100, gTop = 0, parts = [];
+    var bg = document.createElement("canvas"), bgx = bg.getContext("2d");
     function rnd(a, b) { return a + Math.random() * (b - a); }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
     function randColor(arr) { return arr[(Math.random() * arr.length) | 0]; }
+
+    function pal() {
+      var SKY = {
+        winter: { night: ["#07142c", "#11254b", "#1e3a64"], evening: ["#1c2b58", "#5e4c84", "#ef8a52"], morning: ["#8eb6e3", "#d6dff1", "#ffe2c4"], day: ["#8fc0ea", "#bcdcf4", "#eaf3fb"] },
+        spring: { night: ["#06152b", "#10294d", "#1c3c64"], evening: ["#243463", "#86507f", "#f3936b"], morning: ["#7ab2e6", "#c0dcf2", "#ffe3d3"], day: ["#6fb6f2", "#a8d6f7", "#e9f6ff"] },
+        summer: { night: ["#05142a", "#0d2a4d", "#183f64"], evening: ["#2a376b", "#9a4f7e", "#ff9a5e"], morning: ["#74b9ef", "#bfe0f7", "#fff0cf"], day: ["#58a8ec", "#99d2f6", "#e6f6ff"] },
+        autumn: { night: ["#0a1226", "#18223f", "#2b3048"], evening: ["#2a2a57", "#7d4672", "#f28c4a"], morning: ["#8aa6cf", "#d9cfd8", "#ffd9ac"], day: ["#94b8dc", "#cbdce8", "#f5e8d0"] }
+      };
+      var dark = (period === "night" || period === "evening");
+      var TS = {
+        night: { dark: true, wall: "#0f1d36", wall2: "#16263f", roof: "#0a1528", far: "rgba(8,20,44,.55)", farSnow: "rgba(190,210,235,.16)", cw: ["#0e1b33", "#142440", "#0b1730"] },
+        evening: { dark: true, wall: "#232c49", wall2: "#2c3554", roof: "#19223c", far: "rgba(30,35,70,.45)", farSnow: "rgba(190,210,235,.14)", cw: ["#1c2742", "#26314f", "#19233d"] },
+        morning: { dark: false, wall: "#dfd0b9", wall2: "#ecdfcb", roof: "#96725f", far: "rgba(110,130,170,.42)", farSnow: "", cw: ["#8ea6c4", "#a8bcd6", "#7b93b3"] },
+        day: { dark: false, wall: "#d8c6ac", wall2: "#e6d6bf", roof: "#8b6a58", far: "rgba(90,120,160,.42)", farSnow: "", cw: ["#8ea6c4", "#a8bcd6", "#7b93b3"] }
+      }[period];
+      return { sky: SKY[season][period], dark: dark, wall: TS.wall, wall2: TS.wall2, roof: TS.roof, far: TS.far, cw: TS.cw, t: TS };
+    }
+    function groundColors() {
+      var d = (period === "night" || period === "evening");
+      if (season === "winter") return { a: period === "night" ? "#8ea6c6" : period === "evening" ? "#dcd6ea" : "#f6fafe", b: period === "night" ? "#637b9d" : period === "evening" ? "#bcb7d6" : "#d5e4f4" };
+      if (season === "spring") return { a: period === "night" ? "#1f3d35" : period === "evening" ? "#3e5b45" : "#86c86e", b: period === "night" ? "#162e29" : period === "evening" ? "#2c4435" : "#63a852" };
+      if (season === "summer") return { a: period === "night" ? "#1b3a2c" : period === "evening" ? "#365a3c" : "#68ba5a", b: period === "night" ? "#12291f" : period === "evening" ? "#264230" : "#4a9946" };
+      return { a: period === "night" ? "#3a2f2c" : period === "evening" ? "#7a5236" : "#c98a4a", b: period === "night" ? "#2a2220" : period === "evening" ? "#5a3a26" : "#a86a36" };
+    }
+
+    // ---------- статичные элементы фона (рисуются один раз на offscreen-canvas)
+    function drawSunBg(x, y, r, col) {
+      var gr = bgx.createRadialGradient(x, y, r * 0.3, x, y, r * 5);
+      gr.addColorStop(0, "rgba(255,224,130,.68)"); gr.addColorStop(0.35, "rgba(255,214,130,.30)"); gr.addColorStop(1, "rgba(255,214,130,0)");
+      bgx.fillStyle = gr; bgx.beginPath(); bgx.arc(x, y, r * 5, 0, 6.283); bgx.fill();
+      bgx.save(); bgx.translate(x, y); bgx.strokeStyle = "rgba(255,210,100,.5)"; bgx.lineWidth = 3; bgx.lineCap = "round";
+      for (var i = 0; i < 12; i++) {
+        var a = i * Math.PI / 6, l1 = r * 1.35, l2 = r * (i % 2 ? 1.8 : 2.15);
+        bgx.beginPath(); bgx.moveTo(Math.cos(a) * l1, Math.sin(a) * l1); bgx.lineTo(Math.cos(a) * l2, Math.sin(a) * l2); bgx.stroke();
+      }
+      bgx.restore();
+      bgx.fillStyle = col; bgx.beginPath(); bgx.arc(x, y, r, 0, 6.283); bgx.fill();
+      bgx.fillStyle = "rgba(255,255,255,.35)"; bgx.beginPath(); bgx.arc(x - r * 0.25, y - r * 0.25, r * 0.45, 0, 6.283); bgx.fill();
+    }
+    function drawMoonBg(x, y, r) {
+      var gr = bgx.createRadialGradient(x, y, r * 0.4, x, y, r * 4.2);
+      gr.addColorStop(0, "rgba(235,240,255,.30)"); gr.addColorStop(1, "rgba(235,240,255,0)");
+      bgx.fillStyle = gr; bgx.beginPath(); bgx.arc(x, y, r * 4.2, 0, 6.283); bgx.fill();
+      bgx.fillStyle = "#eef3fc"; bgx.beginPath(); bgx.arc(x, y, r, 0, 6.283); bgx.fill();
+      bgx.fillStyle = "rgba(178,194,220,.6)";
+      [[-0.3, -0.25, 0.26], [0.28, 0.12, 0.2], [-0.1, 0.38, 0.15], [0.36, -0.34, 0.12]].forEach(function (q) {
+        bgx.beginPath(); bgx.arc(x + q[0] * r, y + q[1] * r, q[2] * r, 0, 6.283); bgx.fill();
+      });
+    }
+    function drawFir(c, x, baseY, h, col, snow) {
+      var w = h * 0.54;
+      c.fillStyle = col;
+      c.fillRect(x - h * 0.045, baseY - h * 0.16, h * 0.09, h * 0.16);
+      for (var i = 0; i < 3; i++) {
+        var ty = baseY - h * 0.11 - i * h * 0.235;
+        var tw = w * (1 - i * 0.2), th = h * 0.34;
+        c.beginPath(); c.moveTo(x, ty - th); c.lineTo(x + tw / 2, ty); c.lineTo(x - tw / 2, ty); c.closePath(); c.fill();
+      }
+      if (snow) {
+        c.fillStyle = "rgba(255,255,255,.93)";
+        for (var j = 0; j < 3; j++) {
+          var sy = baseY - h * 0.11 - j * h * 0.235, sw = w * (1 - j * 0.2) * 0.5, tipY = sy - h * 0.34;
+          c.beginPath(); c.moveTo(x, tipY + 2); c.lineTo(x + sw * 0.62, sy - h * 0.12); c.quadraticCurveTo(x, sy - h * 0.05, x - sw * 0.62, sy - h * 0.12); c.closePath(); c.fill();
+        }
+      }
+    }
+    function drawBareTree(c, x, baseY, h) {
+      c.strokeStyle = "#5d4939"; c.lineCap = "round"; c.lineWidth = Math.max(2.2, h * 0.06);
+      c.beginPath(); c.moveTo(x, baseY); c.lineTo(x, baseY - h * 0.55); c.stroke();
+      c.lineWidth = Math.max(1.6, h * 0.042);
+      [[-0.28, 0.72], [0.26, 0.68], [-0.16, 0.9], [0.18, 0.88]].forEach(function (b) {
+        c.beginPath(); c.moveTo(x, baseY - h * b[1] * 0.62); c.lineTo(x + h * b[0] * 0.7, baseY - h * b[1]); c.stroke();
+        c.beginPath(); c.moveTo(x + h * b[0] * 0.35, baseY - h * b[1] * 0.8); c.lineTo(x + h * b[0] * 1.0, baseY - h * b[1] * 1.06); c.stroke();
+      });
+      c.fillStyle = "rgba(255,255,255,.85)";
+      [[-0.22, 0.74], [0.2, 0.7], [0.14, 0.9]].forEach(function (b) { c.beginPath(); c.arc(x + h * b[0] * 0.7, baseY - h * b[1], Math.max(1.5, h * 0.03), 0, 6.283); c.fill(); });
+    }
+    function roundTree(c, x, baseY, h, crownCol, P, dotCol) {
+      var tr = Math.max(2.5, h * 0.06);
+      c.fillStyle = P.dark ? "#0c1a2e" : "#6b4a2f";
+      c.fillRect(x - tr / 2, baseY - h * 0.38, tr, h * 0.38);
+      var cy = baseY - h * 0.62, rr = h * 0.33;
+      c.fillStyle = crownCol;
+      c.beginPath(); c.arc(x - rr * 0.42, cy + rr * 0.18, rr * 0.72, 0, 6.283); c.arc(x + rr * 0.42, cy + rr * 0.15, rr * 0.74, 0, 6.283); c.arc(x, cy - rr * 0.25, rr * 0.8, 0, 6.283); c.fill();
+      if (dotCol) {
+        c.fillStyle = dotCol;
+        for (var i = 0; i < 18; i++) {
+          var a = i * 2.4, rad = rr * (0.22 + 0.6 * (((i * 37) % 100) / 100));
+          c.beginPath(); c.arc(x + Math.cos(a) * rad * 1.2, cy + Math.sin(a) * rad * 0.85 - rr * 0.15, Math.max(1.2, rr * 0.11), 0, 6.283); c.fill();
+        }
+      }
+      if (P.dark && season === "winter") {
+        c.fillStyle = "rgba(255,255,255,.78)";
+        c.beginPath(); c.ellipse(x, cy - rr * 0.7, rr * 0.45, rr * 0.16, 0, 0, 6.283); c.fill();
+      }
+    }
+    function villageTree(c, x, baseY, h, P) {
+      if (season === "winter") {
+        var col = P.dark ? "#12303a" : "#2d6b57";
+        drawFir(c, x, baseY, h, col, true);
+      } else if (season === "spring") roundTree(c, x, baseY, h, "#7fc66b", P, "#ffc0d8");
+      else if (season === "summer") roundTree(c, x, baseY, h, "#3f9e4b", P, "#8fd46a");
+      else roundTree(c, x, baseY, h, "#e07b2e", P, "#ffd35e");
+    }
+    function drawWindow(c, x, y, w0, h0, lit, P, frame) {
+      if (frame) { c.fillStyle = P.dark ? "#202b46" : "#ead9c2"; c.fillRect(x - w0 * 0.15, y - h0 * 0.13, w0 * 1.30, h0 * 1.26); }
+      if (lit) {
+        c.save(); c.shadowColor = "rgba(255,206,105,.95)"; c.shadowBlur = Math.max(6, w0 * 0.7);
+        c.fillStyle = season === "winter" ? "#ffd873" : "#ffe08a";
+        c.fillRect(x, y, w0, h0);
+        c.restore();
+      } else {
+        c.fillStyle = P.dark ? "#18243d" : "#9fc0de";
+        c.fillRect(x, y, w0, h0);
+        if (!P.dark) { c.fillStyle = "rgba(255,255,255,.4)"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w0 * 0.62, y); c.lineTo(x, y + h0 * 0.72); c.closePath(); c.fill(); }
+      }
+      c.strokeStyle = P.dark ? "#0c1526" : "#6e4f36"; c.lineWidth = Math.max(1, w0 * 0.1);
+      c.beginPath(); c.moveTo(x + w0 / 2, y); c.lineTo(x + w0 / 2, y + h0); c.moveTo(x, y + h0 / 2); c.lineTo(x + w0, y + h0 / 2); c.stroke();
+    }
+    function drawIzba(c, x, baseY, w0, h0, P, roofSnow) {
+      var wall = P.dark ? P.wall : (season === "winter" ? "#c29a76" : "#c49a72");
+      var roof = roofSnow ? (P.dark ? "#b9c6dd" : "#f3f7fc") : (P.dark ? P.roof : "#8a5238");
+      c.fillStyle = wall; c.fillRect(x, baseY - h0, w0, h0);
+      // брёвна сруба
+      c.strokeStyle = P.dark ? "rgba(0,0,0,.25)" : "rgba(90,55,25,.28)"; c.lineWidth = 1;
+      for (var ly = baseY - h0 + h0 * 0.2; ly < baseY - 1; ly += Math.max(3, h0 * 0.17)) { c.beginPath(); c.moveTo(x, ly); c.lineTo(x + w0, ly); c.stroke(); }
+      // двускатная крыша
+      var roofH = h0 * 0.62, ov = w0 * 0.09;
+      c.fillStyle = roof;
+      c.beginPath(); c.moveTo(x - ov, baseY - h0); c.lineTo(x + w0 / 2, baseY - h0 - roofH); c.lineTo(x + w0 + ov, baseY - h0); c.closePath(); c.fill();
+      // труба
+      c.fillStyle = wall; c.fillRect(x + w0 * 0.67, baseY - h0 - roofH * 0.72, w0 * 0.12, roofH * 0.6);
+      if (roofSnow) { c.fillStyle = P.dark ? "#e6eefb" : "#ffffff"; c.fillRect(x + w0 * 0.65, baseY - h0 - roofH * 0.8, w0 * 0.16, roofH * 0.12); }
+      // окна
+      var wins = [[x + w0 * 0.14, baseY - h0 * 0.7, w0 * 0.26, h0 * 0.36], [x + w0 * 0.6, baseY - h0 * 0.7, w0 * 0.26, h0 * 0.36]];
+      var anyLit = false;
+      wins.forEach(function (wn, k) {
+        var lit = Math.random() < LIT_P;
+        if (lit) anyLit = true;
+        drawWindow(c, wn[0], wn[1], wn[2], wn[3], lit, P, true);
+      });
+      if (!anyLit && LIT_P > 0.4 && Math.random() < 0.85) {   // вечером в каждой избе горит хотя бы одно окно
+        drawWindow(c, wins[0][0], wins[0][1], wins[0][2], wins[0][3], true, P, true);
+      }
+      var aw = w0 * 0.17, ah = aw * 0.95;
+      drawWindow(c, x + w0 / 2 - aw / 2, baseY - h0 - roofH * 0.5, aw, ah, Math.random() < LIT_P * 0.8, P, false);
+      // дверь
+      c.fillStyle = P.dark ? "#0b1526" : "#6b452c";
+      c.fillRect(x + w0 * 0.44, baseY - h0 * 0.4, w0 * 0.13, h0 * 0.4);
+    }
+    function drawFence(c, x, baseY, len, h, P) {
+      var post = Math.max(3, h * 0.12), step = post * 2.6;
+      c.fillStyle = P.dark ? "#141f36" : "#9b7a56";
+      for (var px = x; px <= x + len; px += step) c.fillRect(px, baseY - h, post, h);
+      c.fillRect(x - post * 0.2, baseY - h * 0.72, len + post * 1.2, Math.max(2, post * 0.45));
+      c.fillRect(x - post * 0.2, baseY - h * 0.38, len + post * 1.2, Math.max(2, post * 0.45));
+      if (season === "winter" && P.dark) { c.fillStyle = "rgba(255,255,255,.75)"; c.fillRect(x - post * 0.2, baseY - h * 0.78, len + post * 1.2, Math.max(1.5, post * 0.2)); }
+    }
+    function drawVillage(c, P, gc, gTop) {
+      var base = gTop + 6;
+      var vW = W * 0.44, s = clamp(vW / 300, 0.5, 1.28);
+      var x = W * 0.02 + 6 * s;
+      villageTree(c, x + 8 * s, base, gh * 0.92 * Math.min(1, s + 0.15), P);
+      if (season === "winter") drawBareTree(c, x + 25 * s, base, gh * 0.62, P);
+      x += 32 * s;
+      // изба 1
+      var w1 = 64 * s, h1 = 37 * s;
+      drawIzba(c, x, base, w1, h1, P, season === "winter");
+      x += w1 + 9 * s;
+      // забор
+      var fl = 16 * s; drawFence(c, x, base, fl, 15 * s, P);
+      x += fl + 9 * s;
+      // изба 2 (поменьше)
+      var w2 = 48 * s, h2 = 29 * s;
+      drawIzba(c, x, base, w2, h2, P, season === "winter");
+      x += w2 + 8 * s;
+      // дерево и третья избушка, если есть место
+      var xLimit = W * 0.47;
+      if (x + 20 * s < xLimit) {
+        villageTree(c, x + 10 * s, base, gh * 0.8, P);
+        x += 24 * s;
+      }
+      if (x + 34 * s < xLimit) {
+        var w3 = 36 * s, h3 = 23 * s;
+        drawIzba(c, x, base, w3, h3, P, season === "winter");
+        x += w3 + 6 * s;
+        drawFence(c, x, base, Math.min(24 * s, Math.max(8, xLimit - x - 4)), 12 * s, P);
+      }
+      // дым из труб (статичный, лёгкий)
+      if (season === "winter" || P.dark) {
+        for (var k = 0; k < 2; k++) {
+          c.fillStyle = P.dark ? "rgba(210,220,240,.14)" : "rgba(255,255,255,.4)";
+          var sx = (k === 0 ? 0.02 + 6 / 300 + 32 / 300 + 0.67 : 0.02 + 6 / 300 + 32 / 300 + (64 + 9 + 16 + 9) / 300 + 0.67) * W;
+          c.beginPath(); c.arc(sx + 6, gTop - gh * 0.95, 7, 0, 6.283); c.arc(sx + 12, gTop - gh * 1.08, 9, 0, 6.283); c.fill();
+        }
+      }
+    }
+    function drawBuilding(c, x, baseY, bw, hh, P, isTall, idx) {
+      var wall = P.dark ? (idx % 2 ? P.wall : P.wall2) : P.cw[idx % P.cw.length];
+      var top = baseY - hh;
+      c.fillStyle = wall; c.fillRect(x, top, bw, hh);
+      if (isTall) {
+        c.fillStyle = wall; c.fillRect(x + bw * 0.22, top - gh * 0.14, bw * 0.56, gh * 0.14);
+        c.beginPath(); c.moveTo(x + bw * 0.5 - 2, top - gh * 0.14); c.lineTo(x + bw * 0.5, top - gh * 0.36); c.lineTo(x + bw * 0.5 + 2, top - gh * 0.14); c.closePath(); c.fill();
+        c.fillStyle = "#ff5a4a"; c.beginPath(); c.arc(x + bw * 0.5, top - gh * 0.36, Math.max(1.6, gh * 0.02), 0, 6.283); c.fill();
+        c.fillStyle = P.dark ? P.roof : "#7286a0"; c.fillRect(x - 1, top - Math.max(3, gh * 0.035), bw + 2, Math.max(3, gh * 0.035));
+      } else {
+        c.fillStyle = P.dark ? P.roof : "#7286a0"; c.fillRect(x - 1, top - Math.max(2.5, gh * 0.035), bw + 2, Math.max(2.5, gh * 0.035));
+        if (idx % 3 === 0) { c.fillStyle = wall; c.fillRect(x + bw * 0.62, top - gh * 0.12, bw * 0.16, gh * 0.09); }
+        if (idx % 4 === 1) { c.strokeStyle = P.dark ? "#26324e" : "#5e7390"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + bw * 0.3, top - gh * 0.03); c.lineTo(x + bw * 0.3, top - gh * 0.2); c.stroke(); }
+      }
+      var cols = Math.max(2, Math.round(bw / (gh * 0.115)));
+      var cellW = bw / cols, ww = cellW * 0.46, wh = gh * 0.075, stepY = gh * 0.135;
+      var rows = Math.floor((hh - gh * 0.1) / stepY);
+      for (var r = 0; r < rows; r++) {
+        for (var j = 0; j < cols; j++) {
+          var wx = x + j * cellW + (cellW - ww) / 2, wy = top + gh * 0.075 + r * stepY;
+          if (Math.random() < LIT_P) {
+            c.save(); c.shadowColor = "rgba(255,205,105,.9)"; c.shadowBlur = Math.max(3, ww * 0.55);
+            c.fillStyle = (idx + r + j) % 3 === 0 ? "#ffe7a3" : "#ffd56b";
+            c.fillRect(wx, wy, ww, wh);
+            c.restore();
+          } else {
+            c.fillStyle = P.dark ? ((idx + j) % 2 ? "#0b152a" : "#111e36") : "#a8c4df";
+            c.fillRect(wx, wy, ww, wh);
+            if (!P.dark) { c.fillStyle = "rgba(255,255,255,.42)"; c.fillRect(wx, wy, ww * 0.45, wh * 0.45); }
+          }
+        }
+      }
+    }
+    function drawCity(c, P, gTop) {
+      var right = W * 0.988, left = W * 0.585;
+      var cw = right - left;
+      var n = clamp(Math.round(cw / (gh * 0.44)), 4, 13);
+      var bw = cw / n;
+      var tallIdx = Math.max(1, n - 2);
+      // парк у города (слева от домов)
+      var parkX = left + Math.min(10, bw * 0.25);
+      if (left - W * 0.46 > 8) {
+        if (season === "winter") drawFir(c, parkX, gTop + 8, gh * 0.6, P.dark ? "#12303a" : "#2d6b57", true);
+        else villageTree(c, parkX, gTop + 8, gh * 0.6, P);
+      }
+      for (var i = n - 1; i >= 0; i--) {
+        var x0 = left + i * bw;
+        var isTall = (i === tallIdx);
+        var hh = gh * (isTall ? 1.75 : rnd(0.5, 1.2));
+        if (i === n - 1) hh = gh * 1.28;
+        if (i === n - 3) hh = Math.max(hh, gh * 1.05);
+        drawBuilding(c, x0, gTop + 5, bw + 1, hh, P, isTall, i);
+      }
+    }
+    function drawGroundDetails(c, P, gc, gTop) {
+      var i, x, y;
+      if (season === "winter") {
+        c.fillStyle = "rgba(255,255,255,.8)";
+        for (i = 0; i < 9; i++) { x = rnd(0, W); var r = rnd(gh * 0.22, gh * 0.5); c.beginPath(); c.ellipse(x, gTop + gh - rnd(0, gh * 0.35), r, r * 0.2, 0, 0, 6.283); c.fill(); }
+        c.fillStyle = P.dark ? "rgba(35,55,95,.45)" : "rgba(150,175,205,.32)";
+        for (i = 0; i < 6; i++) { x = rnd(0, W); c.beginPath(); c.ellipse(x, gTop + gh * rnd(0.55, 0.95), rnd(18, 42), 4, 0, 0, 6.283); c.fill(); }
+      } else if (season === "spring" || season === "summer") {
+        var cols = season === "spring" ? ["#ffffff", "#ffe07a", "#ffc0d8", "#ff9ec4"] : ["#ffe066", "#ff8f6b", "#ffffff", "#ffb3d1"];
+        for (i = 0; i < Math.round(W / 24); i++) {
+          x = rnd(0, W); y = gTop + gh * rnd(0.3, 0.95);
+          c.fillStyle = P.dark ? "rgba(230,240,255,.32)" : cols[(Math.random() * cols.length) | 0];
+          c.beginPath(); c.arc(x, y, rnd(1.3, 2.4), 0, 6.283); c.fill();
+        }
+        c.strokeStyle = P.dark ? "rgba(18,45,38,.75)" : "rgba(40,110,52,.55)"; c.lineWidth = 1.4; c.lineCap = "round";
+        for (i = 0; i < Math.round(W / 32); i++) { x = rnd(0, W); y = gTop + gh * rnd(0.38, 1.0); c.beginPath(); c.moveTo(x, y); c.lineTo(x + rnd(-3, 3), y - rnd(4, 9)); c.stroke(); }
+      } else {
+        var lcols = ["#d94c16", "#e8682f", "#e7b25a", "#c9431a", "#8c4a1f", "#f0b24a"];
+        for (i = 0; i < Math.round(W / 20); i++) {
+          x = rnd(0, W); y = gTop + gh * rnd(0.28, 0.98);
+          c.save(); c.translate(x, y); c.rotate(rnd(0, 3.14)); c.globalAlpha = P.dark ? 0.55 : 0.9; c.fillStyle = lcols[(Math.random() * lcols.length) | 0];
+          c.beginPath(); c.ellipse(0, 0, rnd(2.2, 4.4), rnd(1.2, 2.2), 0, 0, 6.283); c.fill(); c.restore();
+        }
+      }
+    }
+
+    function buildBg() {
+      gh = clamp(H * 0.125, 82, 128);
+      gTop = H - gh;
+      bg.width = cv.width; bg.height = cv.height;
+      bgx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      var P = pal(), gc = groundColors();
+      var sky = P.sky;
+      var g = bgx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, sky[0]); g.addColorStop(0.56, sky[1]); g.addColorStop(1, sky[2]);
+      bgx.fillStyle = g; bgx.fillRect(0, 0, W, H);
+      // звёзды ночью и вечером
+      if (period === "night" || period === "evening") {
+        var ns = Math.round(W * H / (period === "night" ? 8000 : 26000));
+        for (var i = 0; i < ns; i++) {
+          var sx = Math.random() * W, sy = Math.random() * H * 0.72, sr = Math.random() * 1.35 + 0.35;
+          bgx.globalAlpha = (period === "night" ? 0.9 : 0.45) * (0.3 + Math.random() * 0.7);
+          bgx.fillStyle = "#fdfdff"; bgx.beginPath(); bgx.arc(sx, sy, sr, 0, 6.283); bgx.fill();
+        }
+        bgx.globalAlpha = 1;
+      }
+      // луна / солнце
+      if (period === "night") drawMoonBg(W * 0.83, Math.max(50, H * 0.15), 24);
+      else if (period === "evening") drawSunBg(W * 0.24, gTop - 18, 30, "#ffb661");
+      else if (period === "morning") drawSunBg(W * 0.17, Math.max(60, H * 0.2), 27, "#ffe08a");
+      else drawSunBg(W * 0.83, Math.max(60, H * 0.14), 32, "#ffe27a");
+
+      // земля (нижняя полоса с лёгким холмом)
+      var gg = bgx.createLinearGradient(0, gTop - 6, 0, H);
+      gg.addColorStop(0, gc.a); gg.addColorStop(1, gc.b);
+      bgx.fillStyle = gg;
+      bgx.beginPath();
+      bgx.moveTo(0, H); bgx.lineTo(0, gTop + 8);
+      bgx.quadraticCurveTo(W * 0.25, gTop - 4, W * 0.5, gTop + 5);
+      bgx.quadraticCurveTo(W * 0.75, gTop + 12, W, gTop);
+      bgx.lineTo(W, H); bgx.closePath(); bgx.fill();
+
+      // дальний план — мягкие холмы
+      bgx.fillStyle = P.far;
+      bgx.beginPath(); bgx.moveTo(0, gTop + 12);
+      bgx.quadraticCurveTo(W * 0.16, gTop - gh * 0.42, W * 0.34, gTop + 6);
+      bgx.quadraticCurveTo(W * 0.5, gTop - gh * 0.16, W * 0.66, gTop + 9);
+      bgx.quadraticCurveTo(W * 0.8, gTop - gh * 0.3, W, gTop + 6);
+      bgx.lineTo(W, gTop + 22); bgx.lineTo(0, gTop + 22); bgx.closePath(); bgx.fill();
+      if (season === "winter" && period !== "day" && period !== "morning") {
+        // снежные шапки на дальних холмах
+        bgx.fillStyle = "rgba(220,235,255,.22)";
+        bgx.beginPath(); bgx.moveTo(0, gTop + 12); bgx.quadraticCurveTo(W * 0.16, gTop - gh * 0.42, W * 0.34, gTop + 6); bgx.quadraticCurveTo(W * 0.16, gTop - gh * 0.3, 0, gTop + 18); bgx.closePath(); bgx.fill();
+      }
+
+      drawVillage(bgx, P, gc, gTop);
+      drawCity(bgx, P, gTop);
+      drawGroundDetails(bgx, P, gc, gTop);
+    }
 
     function build() {
       parts = [];
       var i, n;
       if (season === "winter") {
-        n = Math.round(Math.min(110, Math.max(46, W * H / 15000)));
+        n = Math.round(Math.min(120, Math.max(48, W * H / 14000)));
         for (i = 0; i < n; i++) {
           var cr = Math.random() < 0.16;
-          parts.push({ k: cr ? "crystal" : "flake", x: rnd(0, W), y: rnd(0, H), r: cr ? rnd(5, 11) : rnd(1.4, 4), vy: rnd(16, 50), ph: rnd(0, 6.28), sw: rnd(8, 28), rot: rnd(0, 6.28), vr: rnd(-0.6, 0.6), a: rnd(0.45, 0.95) });
+          parts.push({ k: cr ? "crystal" : "flake", x: rnd(0, W), y: rnd(0, H), r: cr ? rnd(5, 11) : rnd(1.4, 4), vy: rnd(16, 50), ph: rnd(0, 6.28), sw: rnd(8, 28), rot: rnd(0, 6.28), vr: rnd(-0.6, 0.6), a: rnd(0.5, 0.95) });
         }
       } else if (season === "spring") {
         n = Math.round(Math.min(70, Math.max(28, W * H / 24000)));
         for (i = 0; i < n; i++) parts.push({ k: "petal", x: rnd(0, W), y: rnd(0, H), r: rnd(4, 9.5), vy: rnd(22, 52), ph: rnd(0, 6.28), sw: rnd(14, 40), rot: rnd(0, 6.28), vr: rnd(-1.4, 1.4), col: randColor(["#ffc2d1", "#ffb0c4", "#ffe0ea", "#fff3f7", "#f7c9d9"]), a: rnd(0.6, 0.92) });
-        parts.push({ k: "bfly", x: W * 0.2, y: H * 0.62, s: 9, ph: 0.3, ax: W * 0.26, ay: H * 0.08, sp: 0.55, col: "#f39ab8" });
-        parts.push({ k: "bfly", x: W * 0.7, y: H * 0.72, s: 8, ph: 2.1, ax: W * 0.22, ay: H * 0.06, sp: 0.42, col: "#ffc857" });
-        parts.push({ k: "bfly", x: W * 0.45, y: H * 0.3, s: 7, ph: 4.0, ax: W * 0.18, ay: H * 0.09, sp: 0.33, col: "#ffffff" });
+        if (period !== "night") {
+          parts.push({ k: "bfly", x: W * 0.2, y: H * 0.62, s: 9, ph: 0.3, ax: W * 0.26, ay: H * 0.08, sp: 0.55, col: "#f39ab8" });
+          parts.push({ k: "bfly", x: W * 0.7, y: H * 0.72, s: 8, ph: 2.1, ax: W * 0.22, ay: H * 0.06, sp: 0.42, col: "#ffc857" });
+          parts.push({ k: "bfly", x: W * 0.45, y: H * 0.3, s: 7, ph: 4.0, ax: W * 0.18, ay: H * 0.09, sp: 0.33, col: "#ffffff" });
+        }
       } else if (season === "summer") {
         n = Math.round(Math.min(34, Math.max(14, W * H / 42000)));
         for (i = 0; i < n; i++) parts.push({ k: "leaf", x: rnd(0, W), y: rnd(0, H), r: rnd(7, 15), vy: rnd(18, 46), ph: rnd(0, 6.28), sw: rnd(20, 55), rot: rnd(0, 6.28), vr: rnd(-1.1, 1.1), flipPh: rnd(0, 6.28), col: randColor(["#2e8b3d", "#3fa34d", "#5db85a", "#7cc95b", "#2f7d4f", "#98d46b"]), a: rnd(0.55, 0.9) });
-        for (i = 0; i < 3; i++) parts.push({ k: "bfly", x: W * (0.25 + i * 0.25), y: H * (0.55 + i * 0.08), s: 8 + (i % 2), ph: i * 1.9 + 0.5, ax: W * 0.22, ay: H * 0.08, sp: 0.42 + i * 0.07, col: ["#ffd23f", "#ff9f43", "#fff3b0"][i] });
-        for (i = 0; i < 46; i++) parts.push({ k: "grass", x: rnd(-10, W + 10), h: rnd(26, 78), ph: rnd(0, 6.28), w: rnd(2.2, 4.2), col: randColor(["#2f8f3a", "#3fa34d", "#58b857", "#2b7a3d"]), a: rnd(0.55, 0.9) });
+        if (period !== "night") {
+          for (i = 0; i < 3; i++) parts.push({ k: "bfly", x: W * (0.25 + i * 0.25), y: H * (0.55 + i * 0.08), s: 8 + (i % 2), ph: i * 1.9 + 0.5, ax: W * 0.22, ay: H * 0.08, sp: 0.42 + i * 0.07, col: ["#ffd23f", "#ff9f43", "#fff3b0"][i] });
+        }
+        for (i = 0; i < 40; i++) parts.push({ k: "grass", x: rnd(-10, W + 10), h: rnd(12, 40), ph: rnd(0, 6.28), w: rnd(2.2, 4), col: randColor(period === "night" ? ["#1f4a35", "#275a40", "#1a3f2e"] : ["#2f8f3a", "#3fa34d", "#58b857", "#2b7a3d"]), a: rnd(0.5, 0.85) });
       } else {
         n = Math.round(Math.min(60, Math.max(28, W * H / 19000)));
         for (i = 0; i < n; i++) {
           var big = Math.random() < 0.3;
           parts.push({ k: "leaf", x: rnd(0, W), y: rnd(0, H), r: big ? rnd(12, 19) : rnd(6, 11), vy: big ? rnd(46, 82) : rnd(26, 52), ph: rnd(0, 6.28), sw: rnd(26, 64), rot: rnd(0, 6.28), vr: rnd(-1.8, 1.8), flipPh: rnd(0, 6.28), col: randColor(["#d94c16", "#e8682f", "#c9431a", "#e7b25a", "#f0b24a", "#b5651d", "#8c4a1f", "#f4cf8a"]), a: rnd(0.7, 0.95) });
         }
+      }
+      // ночью весной/летом вместо бабочек — светлячки
+      if (period === "night" && (season === "spring" || season === "summer")) {
+        for (i = 0; i < 9; i++) parts.push({ k: "firefly", x: rnd(W * 0.08, W * 0.92), y: rnd(H * 0.42, H * 0.86), ph: rnd(0, 6.28), sp: rnd(0.35, 0.75), ax: rnd(22, 70), ay: rnd(10, 34), r: rnd(1.6, 2.6) });
       }
     }
     function resize() {
@@ -1406,6 +1757,7 @@
       cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
       cv.style.width = W + "px"; cv.style.height = H + "px";
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      buildBg();
       build();
     }
 
@@ -1430,36 +1782,11 @@
       c.fillStyle = "rgba(60,40,30,.75)"; c.beginPath(); c.ellipse(0, 0, s * 0.13, s * 0.75, 0, 0, 6.283); c.fill();
       c.restore();
     }
-    function drawSun(c, x, y, rr, t) {
-      var pulse = 1 + 0.04 * Math.sin(t * 1.6);
-      var g = c.createRadialGradient(x, y, rr * 0.3, x, y, rr * 5.2 * pulse);
-      g.addColorStop(0, "rgba(255,226,120,.62)"); g.addColorStop(0.35, "rgba(255,225,130,.28)"); g.addColorStop(1, "rgba(255,225,130,0)");
-      c.fillStyle = g; c.beginPath(); c.arc(x, y, rr * 5.2 * pulse, 0, 6.283); c.fill();
-      c.save(); c.translate(x, y); c.rotate(t * 0.12);
-      c.strokeStyle = "rgba(255,206,84,.55)"; c.lineWidth = 3; c.lineCap = "round";
-      for (var i = 0; i < 12; i++) {
-        var a = i * Math.PI / 6, l1 = rr * 1.35, l2 = rr * (i % 2 ? 1.8 : 2.15) * pulse;
-        c.beginPath(); c.moveTo(Math.cos(a) * l1, Math.sin(a) * l1); c.lineTo(Math.cos(a) * l2, Math.sin(a) * l2); c.stroke();
-      }
-      c.restore();
-      c.fillStyle = "#ffe27a"; c.beginPath(); c.arc(x, y, rr * pulse, 0, 6.283); c.fill();
-      c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.arc(x - rr * 0.25, y - rr * 0.25, rr * 0.45, 0, 6.283); c.fill();
-    }
 
     function draw(t, dt) {
       ctx.clearRect(0, 0, W, H);
-      var i, p, cyc;
-      // лёгкая сезонная дымка
-      var wg = ctx.createLinearGradient(0, 0, 0, H);
-      if (season === "winter") { wg.addColorStop(0, "rgba(205,225,245,.20)"); wg.addColorStop(1, "rgba(235,242,250,.10)"); }
-      else if (season === "spring") { wg.addColorStop(0, "rgba(255,225,236,.26)"); wg.addColorStop(1, "rgba(205,235,190,.24)"); }
-      else if (season === "summer") { wg.addColorStop(0, "rgba(255,240,180,.24)"); wg.addColorStop(1, "rgba(170,225,140,.26)"); }
-      else { wg.addColorStop(0, "rgba(255,214,160,.20)"); wg.addColorStop(1, "rgba(232,160,80,.24)"); }
-      ctx.fillStyle = wg; ctx.fillRect(0, 0, W, H);
-
-      if (season === "spring") drawSun(ctx, W - Math.min(110, W * 0.13), Math.max(86, H * 0.12), 30, t);
-      if (season === "summer") drawSun(ctx, Math.min(110, W * 0.13), Math.max(86, H * 0.12), 34, t);
-
+      ctx.drawImage(bg, 0, 0, W, H);   // небо, луна/солнце, деревня и город
+      var i, p;
       for (i = 0; i < parts.length; i++) {
         p = parts[i];
         if (p.k === "flake" || p.k === "crystal" || p.k === "petal" || p.k === "leaf") {
@@ -1471,19 +1798,30 @@
             if (p.x < -40) p.x = W + 30; else if (p.x > W + 40) p.x = -30;
           }
           if (p.k === "flake") {
-            ctx.globalAlpha = p.a; ctx.fillStyle = "#ffffff";
+            // снежинка: белая серединка с голубоватым краем и синим ореолом — не сливается с белым фоном
+            ctx.globalAlpha = p.a * 0.45; ctx.fillStyle = "#7fa6d8";                 // мягкий синий ореол
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.6, 0, 6.283); ctx.fill();
+            ctx.globalAlpha = p.a; ctx.fillStyle = "#c6dcfa";                         // голубоватый край
             ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+            ctx.fillStyle = "#ffffff";                                                // белая серединка
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.6, 0, 6.283); ctx.fill();
+            ctx.strokeStyle = "rgba(105,145,205,.9)"; ctx.lineWidth = Math.max(0.9, p.r * 0.28);
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.stroke();          // синеватый контур
             ctx.globalAlpha = 1;
           } else if (p.k === "crystal") {
-            ctx.save(); ctx.globalAlpha = p.a; ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-            ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = Math.max(1.2, p.r * 0.16); ctx.lineCap = "round";
-            for (var k = 0; k < 6; k++) {
-              var a2 = k * Math.PI / 3;
-              var ex = Math.cos(a2) * p.r, ey = Math.sin(a2) * p.r;
-              ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
-              for (var sgn = -1; sgn <= 1; sgn += 2) {
-                var ba = a2 + sgn * 0.9, bx = ex * 0.62, by = ey * 0.62;
-                ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(ba) * p.r * 0.3, by + Math.sin(ba) * p.r * 0.3); ctx.stroke();
+            ctx.save(); ctx.globalAlpha = p.a; ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.lineCap = "round";
+            // два прохода: сначала голубовато-синий контур (чуть толще), поверх — белые лучи
+            for (var pass = 0; pass < 2; pass++) {
+              ctx.strokeStyle = pass === 0 ? "rgba(95,140,205,.92)" : "rgba(255,255,255,.98)";
+              ctx.lineWidth = pass === 0 ? Math.max(2.6, p.r * 0.36) : Math.max(1.1, p.r * 0.16);
+              for (var k = 0; k < 6; k++) {
+                var a2 = k * Math.PI / 3;
+                var ex = Math.cos(a2) * p.r, ey = Math.sin(a2) * p.r;
+                ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
+                for (var sgn = -1; sgn <= 1; sgn += 2) {
+                  var ba = a2 + sgn * 0.9, bx = ex * 0.62, by = ey * 0.62;
+                  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(ba) * p.r * 0.3, by + Math.sin(ba) * p.r * 0.3); ctx.stroke();
+                }
               }
             }
             ctx.restore();
@@ -1492,16 +1830,24 @@
             ctx.fillStyle = p.col; ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.58, 0, 0, 6.283); ctx.fill();
             ctx.restore();
           } else { // leaf
-            var fl = Math.cos(t * (p.k === "leaf" ? 1.9 : 1.6) + p.flipPh);
+            var fl = Math.cos(t * 1.8 + p.flipPh);
             drawLeaf(ctx, p.x, p.y, p.r, p.rot, p.col, fl, p.a);
           }
         } else if (p.k === "bfly") {
           if (dt > 0) { p.ph += p.sp * dt; }
           var bx2 = p.x + Math.sin(p.ph) * p.ax, by2 = p.y + Math.cos(p.ph * 1.7) * p.ay;
           drawButterfly(ctx, bx2, by2, p.s, p.col, t * 11 + i * 1.3, Math.sin(p.ph) * 0.4);
+        } else if (p.k === "firefly") {
+          if (dt > 0) { p.ph += p.sp * dt; }
+          var fx = p.x + Math.sin(p.ph) * p.ax, fy = p.y + Math.cos(p.ph * 1.3) * p.ay;
+          var pul = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.8 + p.ph * 2));
+          var fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, p.r * 5);
+          fg.addColorStop(0, "rgba(232,255,150," + (0.85 * pul) + ")"); fg.addColorStop(0.4, "rgba(210,255,120," + (0.35 * pul) + ")"); fg.addColorStop(1, "rgba(210,255,120,0)");
+          ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(fx, fy, p.r * 5, 0, 6.283); ctx.fill();
+          ctx.fillStyle = "rgba(245,255,190," + pul + ")"; ctx.beginPath(); ctx.arc(fx, fy, p.r, 0, 6.283); ctx.fill();
         } else if (p.k === "grass") {
           ctx.save(); ctx.globalAlpha = p.a; ctx.strokeStyle = p.col; ctx.lineWidth = p.w; ctx.lineCap = "round";
-          var gx = p.x, gy = H + 4, bend = Math.sin(t * 1.3 + p.ph) * 12 + 5;
+          var gx = p.x, gy = H + 4, bend = Math.sin(t * 1.3 + p.ph) * 10 + 4;
           ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + bend * 0.35, gy - p.h * 0.6, gx + bend, gy - p.h); ctx.stroke();
           ctx.restore();
         }
