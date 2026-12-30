@@ -72,7 +72,10 @@ body.locked .lock-screen{display:flex}
   position:relative;z-index:1;
   width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:28px;padding:34px 28px 28px;
   text-align:center;box-shadow:0 26px 70px rgba(70,45,20,.20);
+  transition:opacity .45s ease, transform .45s ease;
 }
+/* окно входа плавно исчезает (клавиша Q или старт игры «Самолёт») и так же плавно возвращается */
+.lock-card.lock-card-hidden{opacity:0;transform:translateY(10px) scale(.96);pointer-events:none}
 .lock-logo{display:block;width:min(262px,76%);height:auto;margin:0 auto 6px}
 .lock-card h1{font-family:var(--serif);font-size:24px;margin:18px 0 6px;color:var(--ink)}
 .lock-sub{margin:0 0 18px;font-size:14px;color:var(--ink-soft)}

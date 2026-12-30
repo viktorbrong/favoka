@@ -2089,25 +2089,81 @@
         ctx.fillStyle = "rgba(255,255,255," + k + ")"; ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, 6.283); ctx.fill();
       }
     }
-    // ---------- самолёты: обычный рейс слева направо раз в ~3 минуты; по пробелу самолётом можно управлять
-    function drawSidePlane(c, x, y, sc, face, body, accent, lights) {
-      // вид сбоку: face = 1 — нос вправо, face = -1 — нос влево (враги)
+    // ---------- самолёты: обычный рейс слева направо раз в ~3 минуты; в игре — истребитель игрока
+    // вид сбоку, детальный: градиенты, кабина, винт, звезда, киль, выхлоп
+    function drawStar5(c, cx, cy, r, fill, stroke) {
+      c.beginPath();
+      for (var i = 0; i < 10; i++) {
+        var rr = i % 2 ? r * 0.45 : r, a = -Math.PI / 2 + i * Math.PI / 5;
+        if (i === 0) c.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); else c.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      c.closePath();
+      if (fill) { c.fillStyle = fill; c.fill(); }
+      if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1.2; c.stroke(); }
+    }
+    function drawSidePlane(c, x, y, sc, face, pal, t) {
+      // face = 1 — нос вправо, face = -1 — нос влево (враги)
       c.save(); c.translate(x, y); c.scale(face * sc, sc);
-      c.strokeStyle = "rgba(255,255,255,.22)"; c.lineWidth = 3; c.lineCap = "round";
-      c.beginPath(); c.moveTo(-34, 1); c.lineTo(-92, 4); c.stroke();
-      c.fillStyle = body;
-      c.beginPath(); c.moveTo(-30, -2); c.quadraticCurveTo(-26, -9, -12, -9); c.lineTo(18, -8); c.quadraticCurveTo(32, -7, 38, 0); c.quadraticCurveTo(31, 7, 18, 7); c.lineTo(-14, 6); c.quadraticCurveTo(-28, 6, -30, -2); c.closePath(); c.fill();
-      c.beginPath(); c.moveTo(-30, -2); c.lineTo(-40, -18); c.lineTo(-31, -16); c.lineTo(-22, -4); c.closePath(); c.fill();
-      c.fillStyle = accent;
-      c.beginPath(); c.moveTo(2, 0); c.lineTo(-14, 16); c.lineTo(-4, 17); c.lineTo(12, 1); c.closePath(); c.fill();
-      c.fillStyle = "#8ec9f0"; c.beginPath(); c.ellipse(22, -4, 5, 3.2, -0.2, 0, 6.283); c.fill();
-      c.fillStyle = "rgba(40,60,90,.55)";
-      for (var i = 0; i < 4; i++) { c.beginPath(); c.arc(8 - i * 8, -3.5, 1.5, 0, 6.283); c.fill(); }
-      if (lights) { c.fillStyle = lights; c.beginPath(); c.arc(-2, 14, 3, 0, 6.283); c.fill(); }
+      c.lineCap = "round";
+      // след / выхлоп
+      c.strokeStyle = "rgba(255,255,255,.18)"; c.lineWidth = 3.5;
+      c.beginPath(); c.moveTo(-50, 2); c.lineTo(-128, 7); c.stroke();
+      // дальнее крыло
+      c.fillStyle = pal.wing2;
+      c.beginPath(); c.moveTo(-4, -2); c.lineTo(-26, -15); c.lineTo(-10, -16); c.lineTo(12, -2); c.closePath(); c.fill();
+      // фюзеляж с градиентом
+      var g = c.createLinearGradient(0, -14, 0, 12);
+      g.addColorStop(0, pal.top); g.addColorStop(0.45, pal.body); g.addColorStop(1, pal.belly);
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(-46, -2);
+      c.quadraticCurveTo(-42, -12, -22, -13);
+      c.lineTo(26, -12);
+      c.quadraticCurveTo(48, -10, 58, 0);
+      c.quadraticCurveTo(45, 10, 24, 11);
+      c.lineTo(-20, 10);
+      c.quadraticCurveTo(-42, 9, -46, -2);
+      c.closePath(); c.fill();
+      // брюхо-полоса
+      c.fillStyle = pal.stripe;
+      c.beginPath(); c.moveTo(-36, 6); c.lineTo(36, 5); c.quadraticCurveTo(24, 11, 10, 11); c.lineTo(-20, 10); c.closePath(); c.fill();
+      // киль с цветной полосой
+      c.fillStyle = pal.body;
+      c.beginPath(); c.moveTo(-46, -2); c.lineTo(-64, -30); c.lineTo(-49, -27); c.lineTo(-31, -9); c.closePath(); c.fill();
+      c.fillStyle = pal.accent;
+      c.beginPath(); c.moveTo(-55, -17); c.lineTo(-64, -30); c.lineTo(-55, -28); c.lineTo(-47, -15); c.closePath(); c.fill();
+      // горизонтальный стабилизатор
+      c.fillStyle = pal.wing;
+      c.beginPath(); c.moveTo(-42, 0); c.lineTo(-70, 3); c.lineTo(-66, 9); c.lineTo(-36, 6); c.closePath(); c.fill();
+      // основное крыло
+      c.fillStyle = pal.wing;
+      c.beginPath(); c.moveTo(8, -3); c.lineTo(-24, 24); c.lineTo(-8, 26); c.lineTo(24, 0); c.closePath(); c.fill();
+      c.fillStyle = pal.accent;
+      c.beginPath(); c.moveTo(-24, 24); c.lineTo(-8, 26); c.lineTo(-14, 25); c.lineTo(-27, 23.3); c.closePath(); c.fill();
+      // кабина
+      c.fillStyle = pal.glass;
+      c.beginPath(); c.moveTo(14, -11.5); c.quadraticCurveTo(29, -11.5, 40, -4.5); c.quadraticCurveTo(27, -5, 14, -6); c.closePath(); c.fill();
+      c.fillStyle = "rgba(255,255,255,.55)";
+      c.beginPath(); c.moveTo(18, -10.3); c.quadraticCurveTo(28, -10, 34.5, -6.2); c.quadraticCurveTo(26, -6.8, 18, -7.5); c.closePath(); c.fill();
+      // звезда на фюзеляже
+      drawStar5(c, -10, -2.5, 8, pal.starFill, pal.starEdge);
+      // винт (вращается)
+      var ph = (t || 0) * 55 + x * 0.03;
+      c.fillStyle = "rgba(255,255,255," + (0.22 + 0.12 * Math.abs(Math.sin(ph))) + ")";
+      c.beginPath(); c.ellipse(60, 0, 4.8, 24, 0, 0, 6.283); c.fill();
+      c.strokeStyle = "rgba(255,255,255,.55)"; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(55, 0); c.lineTo(66, 0); c.stroke();
+      c.fillStyle = pal.accent;
+      c.beginPath(); c.arc(55, 0, 4.4, 0, 6.283); c.fill();
       c.restore();
     }
+    var PAL_PLAYER = { top: "#ffffff", body: "#e9eff8", belly: "#b7c6da", stripe: "#0f8a8f", wing: "#d6e0ee", wing2: "#aabace", accent: "#d94c16", glass: "#7fd0f2", starFill: "#d94c16", starEdge: "#fff3e0" };
+    var PAL_ENEMY = { top: "#c96d77", body: "#9c3b48", belly: "#6c2332", stripe: "#38131f", wing: "#8a3040", wing2: "#67212f", accent: "#ffb199", glass: "#e8a0a0", starFill: "#ffe27a", starEdge: "#38131f" };
+    var PAL_ENEMY2 = { top: "#8f99ad", body: "#57617a", belly: "#373f53", stripe: "#1f2538", wing: "#4c556c", wing2: "#373f57", accent: "#ff6b57", glass: "#ffd0c0", starFill: "#ff5a4a", starEdge: "#222a3e" };
+    var PAL_SKY = { top: "#ffffff", body: "#e9eef6", belly: "#bcc8da", stripe: "#c3cede", wing: "#d2dbe8", wing2: "#a6b3c7", accent: "#0f8a8f", glass: "#8ec9f0", starFill: "#0f8a8f", starEdge: "#ffffff" };
+
     function spawnSkyPlane() {
-      skyPlanes.push({ x: -70, y: rnd(Math.max(80, H * 0.13), Math.max(120, gTop - gh * 1.15)), vx: rnd(110, 150), vy: rnd(-5, 5), sc: rnd(0.85, 1.15), ph: rnd(0, 6.28) });
+      skyPlanes.push({ x: -90, y: rnd(Math.max(80, H * 0.13), Math.max(120, gTop - gh * 1.15)), vx: rnd(120, 165), vy: rnd(-5, 5), sc: rnd(1.0, 1.3), ph: rnd(0, 6.28) });
     }
     function updateSkyPlanes(t, dt) {
       if (mini) return;
@@ -2116,63 +2172,151 @@
       for (var i = skyPlanes.length - 1; i >= 0; i--) {
         var p = skyPlanes[i];
         p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.x > W + 90) skyPlanes.splice(i, 1);
+        if (p.x > W + 110) skyPlanes.splice(i, 1);
       }
     }
     function drawSkyPlanes(t) {
       for (var i = 0; i < skyPlanes.length; i++) {
         var p = skyPlanes[i];
-        drawSidePlane(ctx, p.x, p.y, p.sc, 1, "#e9eef6", "#c3cede", Math.sin(t * 6 + p.ph) > 0.2 ? "#ff5a4a" : null);
+        drawSidePlane(ctx, p.x, p.y, p.sc, 1, PAL_SKY, t);
+        if (Math.sin(t * 6 + p.ph) > 0.2) { ctx.fillStyle = "#ff5a4a"; ctx.beginPath(); ctx.arc(p.x - 54 * p.sc, p.y - 20 * p.sc, 2.4 * p.sc, 0, 6.283); ctx.fill(); }
       }
     }
-    // ---------- мини-игра «самолёт»: >36 пробелов в поле пароля — вылетает самолёт слева;
-    // стрелки — управление, пробел — стрелять (очередь), Esc — выйти
+
+    // ---------- мини-игра «Самолёт»: >36 пробелов в поле пароля — вылетает истребитель слева;
+    // стрелки — управление, Пробел — пулемёт + ракета (одна в воздухе), Alt — парашютист, Esc — выйти
+    // окно входа («квадрат с паролем») плавно скрывается/возвращается (CSS-переход .45s)
+    function setCardHidden(hidden) {
+      var card = document.querySelector(".lock-card"); if (!card) return;
+      card.classList.toggle("lock-card-hidden", !!hidden);
+      if (hidden) {
+        try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+      }
+    }
     function startGame() {
       skyPlanes = []; keys = {};
       try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) {}
-      mini = { x: -42, y: Math.max(120, H * 0.38), lives: 3, inv: 1.3, fire: 0.15, nextEnemy: 1.4, score: 0, bullets: [], ebullets: [], enemies: [], booms: [], over: false, t: 0, entered: false };
+      setCardHidden(true);   // плавно убираем окно входа, чтобы не мешало играть
+      mini = { x: -56, y: Math.max(120, H * 0.38), lives: 3, inv: 1.3, fire: 0.12, nextEnemy: 1.8, score: 0, bullets: [], ebullets: [], enemies: [], booms: [], paras: [], rocket: null, rockets: 0, aa: null, aaNext: 5.0, over: false, t: 0, entered: false };
     }
-    function boom(x, y, col, size) { mini.booms.push({ x: x, y: y, r: 4, max: size || 34, life: 0, dur: 0.45, col: col || "255,196,90" }); }
+    function boom(x, y, col, size) { mini.booms.push({ x: x, y: y, r: 4, max: size || 34, life: 0, dur: size > 55 ? 0.6 : 0.42, col: col || "255,196,90" }); }
     function hitPlayer() {
       var m = mini; m.lives--; m.inv = 1.6;
-      boom(m.x, m.y, "120,190,255", 30);
-      if (m.lives <= 0) { m.over = true; boom(m.x, m.y, "255,120,80", 56); }
+      boom(m.x, m.y, "120,190,255", 34);
+      if (m.lives <= 0) { m.over = true; boom(m.x, m.y, "255,120,80", 70); setCardHidden(false); }   // самолёт сбит — окно входа плавно возвращается
+    }
+    // ракета: одна в воздухе; сначала падает вниз из-под самолёта, потом зажигается и летит в цель
+    function launchRocket() {
+      if (!mini || mini.over || mini.rocket || mini.x < -20) return;
+      mini.rockets = (mini.rockets || 0) + 1;
+      mini.rocket = { x: mini.x + 2, y: mini.y + 16, vx: 40, vy: 140, phase: "drop", pt: 0, ang: Math.PI / 2, trail: [] };
+      boom(mini.x + 2, mini.y + 20, "255,220,150", 10);
+    }
+    function explodeRocket(x, y) {
+      var m = mini; m.rocket = null;
+      boom(x, y, "255,170,80", 82); boom(x, y, "255,235,170", 48);
+      for (var k = m.enemies.length - 1; k >= 0; k--) { var e = m.enemies[k]; if (Math.hypot(e.x - x, e.y - y) < 92) { boom(e.x, e.y, "255,150,70", 42); m.enemies.splice(k, 1); m.score++; } }
+      if (m.aa && Math.hypot(m.aa.x - x, (m.aa.y - 16) - y) < 110) damageAA(5);
+      // осколки задевают и вражеские пули рядом
+      for (var q = m.ebullets.length - 1; q >= 0; q--) { if (Math.hypot(m.ebullets[q].x - x, m.ebullets[q].y - y) < 70) m.ebullets.splice(q, 1); }
+    }
+    function updateRocket(t, dt) {
+      var m = mini; var r = m.rocket; if (!r) return;
+      if (r.phase === "drop") {
+        r.pt += dt; r.vy += 700 * dt; r.vx += 25 * dt;
+        r.x += r.vx * dt; r.y += r.vy * dt;
+        r.ang = Math.atan2(r.vy, r.vx);
+        r.trail.push({ x: r.x, y: r.y, a: 0.25 }); if (r.trail.length > 26) r.trail.shift();
+        if (r.pt > 0.30) { r.phase = "fly"; r.pt = 0; r.vx = 150; r.vy = 80; }
+        return;
+      }
+      // цель: ближайший враг впереди или ПВО внизу
+      var tx = W + 240, ty = r.y, hasT = false, best = 1e9;
+      for (var i = 0; i < m.enemies.length; i++) { var e = m.enemies[i]; var dx = e.x - r.x; if (dx > -20 && dx < best) { best = dx; tx = e.x; ty = e.y; hasT = true; } }
+      if (m.aa && (m.aa.x - r.x) > -20) { var d2 = Math.abs(m.aa.x - r.x) + 120; if (!hasT || d2 < best + 80) { tx = m.aa.x; ty = m.aa.y - 16; hasT = true; } }
+      var spd = Math.min(820, 210 + r.pt * 1500);
+      r.pt += dt;
+      var desired = Math.atan2(ty - r.y, tx - r.x);
+      var da = desired - r.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      r.ang += Math.max(-4.8 * dt, Math.min(4.8 * dt, da));
+      r.x += Math.cos(r.ang) * spd * dt; r.y += Math.sin(r.ang) * spd * dt;
+      for (var q = 0; q < r.trail.length; q++) r.trail[q].a *= 0.94;
+      r.trail.push({ x: r.x, y: r.y, a: 1 }); if (r.trail.length > 30) r.trail.shift();
+      var hit = false;
+      for (var k = m.enemies.length - 1; k >= 0; k--) { var en = m.enemies[k]; if (Math.hypot(en.x - r.x, en.y - r.y) < 32 + 20 * en.sc) { explodeRocket(r.x, r.y); hit = true; break; } }
+      if (!hit && m.aa && Math.abs(r.x - m.aa.x) < 62 && Math.abs(r.y - (m.aa.y - 16)) < 40) { explodeRocket(r.x, r.y); hit = true; }
+      if (!hit && (r.x > W + 80 || r.x < -80 || r.y > H + 80 || r.y < -80)) m.rocket = null;
+    }
+    // парашютист: Alt — выпрыгивает из самолёта; если его подбили, он не исчезает, а падает вниз
+    function dropParatrooper() {
+      if (!mini || mini.over) return;
+      if (mini.paras.length >= 3) return;
+      mini.paras.push({ x: mini.x - 30, y: mini.y + 20, vy: 44, vx: 14, state: "chute", ph: rnd(0, 6.28), rot: 0 });
+    }
+    // ПВО: машинка выезжает из-за города справа, останавливается и стреляет по нашему самолёту
+    function spawnAA() {
+      var m = mini, sc = Math.max(0.85, Math.min(1.2, W / 1250));
+      m.aa = { x: W + 100, tx: W * 0.78, y: gTop + gh * 0.64, hp: 7, state: "drive", fireCd: 1.4, sc: sc, wheel: 0 };
+    }
+    function damageAA(d) {
+      var m = mini, aa = m.aa; if (!aa) return;
+      aa.hp -= d;
+      if (aa.hp <= 0) { boom(aa.x, aa.y - 18, "255,150,60", 72); boom(aa.x, aa.y - 18, "255,230,160", 44); m.score += 2; m.aa = null; m.aaNext = 9 + rnd(0, 4); }
     }
     function updateGame(t, dt) {
       if (!mini) return;
       var m = mini; m.t += dt;
       if (!m.over) {
-        // стрелки: вверх/вниз — высота, влево/вправо — скорость (самолёт сам летит слева направо)
-        var vy = 0; if (keys.ArrowUp) vy -= 270; if (keys.ArrowDown) vy += 270;
-        var sp = m.entered ? 120 : 150; if (keys.ArrowRight) sp += 150; if (keys.ArrowLeft) sp -= 155;
+        // стрелки: вверх/вниз — высота, влево/вправо — скорость (истребитель сам летит слева направо)
+        var vy = 0; if (keys.ArrowUp) vy -= 330; if (keys.ArrowDown) vy += 330;
+        var sp = m.entered ? 175 : 260; if (keys.ArrowRight) sp += 175; if (keys.ArrowLeft) sp -= 190;
         m.y += vy * dt; m.x += sp * dt;
         m.y = Math.max(H * 0.06, Math.min(gTop - gh * 0.45, m.y));
         if (m.x > 0) m.entered = true;
-        if (m.x > W * 0.72) { m.x = -42; m.entered = false; }
+        if (m.x > W * 0.74) { m.x = -56; m.entered = false; }
         m.inv -= dt;
-        // выстрелы вправо: с зажатым пробелом — очередью, без него — редкие автоматические
+        // пулемёт: с зажатым пробелом — очередью (как из пулемёта), без него — короткие очереди сами
         m.fire -= dt;
         if (m.fire <= 0) {
-          var rapid = !!(keys.Space || keys[" "] || keys.Enter);
-          m.fire = rapid ? 0.13 : 0.55;
-          if (m.x > -30) m.bullets.push({ x: m.x + 34, y: m.y - 3, vx: 640 });
+          var rapid = !!(keys.Space || keys[" "]);
+          m.fire = rapid ? 0.075 : 0.30;
+          if (m.x > -30) m.bullets.push({ x: m.x + 46, y: m.y - 4, vx: 900 });
         }
-        // враги вылетают справа и летят навстречу (когда самолёт уже влетел слева)
+        // враги вылетают справа (пореже) и летят навстречу
         if (m.entered) m.nextEnemy -= dt;
         if (m.nextEnemy <= 0 && m.entered) {
-          m.nextEnemy = Math.max(0.8, 2.1 - m.score * 0.05) + rnd(0, 0.7);
-          m.enemies.push({ x: W + 40, y: rnd(Math.max(70, H * 0.1), Math.max(110, gTop - gh * 0.5)), vx: -rnd(62, 105), vy: rnd(-18, 18), hp: Math.random() < 0.3 ? 2 : 1, fireCd: rnd(0.6, 1.7), ph: rnd(0, 6.28), sc: rnd(0.8, 1.0) });
+          m.nextEnemy = Math.max(1.7, 3.0 - m.score * 0.05) + rnd(0, 0.8);
+          m.enemies.push({ x: W + 50, y: rnd(Math.max(70, H * 0.1), Math.max(110, gTop - gh * 0.5)), vx: -rnd(135, 185), vy: rnd(-22, 22), hp: Math.random() < 0.2 ? 2 : 1, fireCd: rnd(0.7, 1.6), ph: rnd(0, 6.28), sc: rnd(1.05, 1.3), pal: Math.random() < 0.5 ? PAL_ENEMY : PAL_ENEMY2 });
+        }
+        // ПВО
+        if (!m.aa) { m.aaNext -= dt; if (m.aaNext <= 0 && m.entered) spawnAA(); }
+        else {
+          var aa = m.aa;
+          if (aa.state === "drive") { aa.x -= 110 * dt; aa.wheel += dt * 10; if (aa.x <= aa.tx) { aa.x = aa.tx; aa.state = "shoot"; } }
+          else {
+            aa.fireCd -= dt;
+            if (aa.fireCd <= 0) {
+              aa.fireCd = rnd(1.35, 1.95);
+              var ax = aa.x, ay = aa.y - 30 * aa.sc;
+              var dxa = m.x - ax, dya = m.y - ay, dla = Math.hypot(dxa, dya) || 1, asp = 310;
+              m.ebullets.push({ x: ax + dxa / dla * 30, y: ay + dya / dla * 30, vx: dxa / dla * asp, vy: dya / dla * asp, aa: true });
+              boom(ax, ay, "255,220,120", 14);
+            }
+          }
         }
       }
+      updateRocket(t, dt);
       // пули игрока
       for (var i = m.bullets.length - 1; i >= 0; i--) {
         var b = m.bullets[i]; b.x += b.vx * dt;
         if (b.x > W + 20) { m.bullets.splice(i, 1); continue; }
+        var hitB = false;
+        if (m.aa && Math.abs(b.x - m.aa.x) < 46 * m.aa.sc && Math.abs(b.y - (m.aa.y - 16)) < 26) { m.bullets.splice(i, 1); damageAA(1); continue; }
         for (var j = m.enemies.length - 1; j >= 0; j--) {
           var e = m.enemies[j];
-          if (Math.abs(b.x - e.x) < 27 * e.sc && Math.abs(b.y - e.y) < 14 * e.sc) {
+          if (Math.abs(b.x - e.x) < 34 * e.sc && Math.abs(b.y - e.y) < 18 * e.sc) {
             m.bullets.splice(i, 1); e.hp--;
-            if (e.hp <= 0) { boom(e.x, e.y, "255,160,70", 38); m.enemies.splice(j, 1); m.score++; }
+            if (e.hp <= 0) { boom(e.x, e.y, "255,160,70", 42); m.enemies.splice(j, 1); m.score++; }
             else { boom(b.x, b.y, "255,225,150", 14); }
             break;
           }
@@ -2182,76 +2326,184 @@
       for (var k = m.enemies.length - 1; k >= 0; k--) {
         var en = m.enemies[k];
         if (!m.over) {
-          en.x += en.vx * dt; en.y += (en.vy + Math.sin(t * 1.7 + en.ph) * 22) * dt;
+          en.x += en.vx * dt; en.y += (en.vy + Math.sin(t * 1.9 + en.ph) * 26) * dt;
           en.y = Math.max(H * 0.07, Math.min(gTop - gh * 0.4, en.y));
           en.fireCd -= dt;
-          if (en.fireCd <= 0 && en.x < W * 0.96 && en.x > m.x + 30) {
-            en.fireCd = rnd(1.1, 2.1);
+          if (en.fireCd <= 0 && en.x < W * 0.96 && en.x > m.x + 40) {
+            en.fireCd = rnd(1.2, 2.2);
             var dx = m.x - en.x, dy = m.y - en.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
-            m.ebullets.push({ x: en.x - 26, y: en.y, vx: dx / dl * 255, vy: dy / dl * 255 });
+            m.ebullets.push({ x: en.x - 30, y: en.y, vx: dx / dl * 290, vy: dy / dl * 290 });
           }
         }
-        if (en.x < -60) m.enemies.splice(k, 1);
+        if (en.x < -80) m.enemies.splice(k, 1);
       }
-      // пули врагов
+      // пули врагов и ПВО
       for (var q = m.ebullets.length - 1; q >= 0; q--) {
         var eb = m.ebullets[q]; eb.x += eb.vx * dt; eb.y += eb.vy * dt;
         if (eb.x < -30 || eb.x > W + 30 || eb.y < -30 || eb.y > H + 30) { m.ebullets.splice(q, 1); continue; }
-        if (!m.over && m.inv <= 0 && Math.abs(eb.x - m.x) < 22 && Math.abs(eb.y - m.y) < 12) { m.ebullets.splice(q, 1); hitPlayer(); }
+        if (!m.over && m.inv <= 0 && Math.abs(eb.x - m.x) < 28 && Math.abs(eb.y - m.y) < 15) { m.ebullets.splice(q, 1); hitPlayer(); }
+      }
+      // парашютисты
+      for (var pi = m.paras.length - 1; pi >= 0; pi--) {
+        var pr = m.paras[pi];
+        if (pr.state === "chute") { pr.y += pr.vy * dt; pr.x += (pr.vx + Math.sin(t * 1.2 + pr.ph) * 11) * dt; }
+        else { pr.vy += 540 * dt; pr.y += pr.vy * dt; pr.x += pr.vx * 0.4 * dt; pr.rot += 2.8 * dt; }
+        if (pr.state === "chute" && !m.over) {
+          for (var pq = m.ebullets.length - 1; pq >= 0; pq--) {
+            var peb = m.ebullets[pq];
+            if (Math.hypot(peb.x - pr.x, peb.y - (pr.y - 14)) < 20) {
+              m.ebullets.splice(pq, 1); pr.state = "fall"; pr.vy = 70; boom(pr.x, pr.y - 14, "255,200,150", 18); break;
+            }
+          }
+        }
+        if (pr.y > gTop + gh * 0.42) {
+          if (pr.state === "chute") m.score += 1;
+          boom(pr.x, gTop + gh * 0.42, "255,240,200", 14);
+          m.paras.splice(pi, 1);
+        }
       }
       // столкновение с врагом
       if (!m.over) for (var w = m.enemies.length - 1; w >= 0; w--) {
         var en2 = m.enemies[w];
-        if (Math.abs(en2.x - m.x) < 30 && Math.abs(en2.y - m.y) < 16) {
-          boom(en2.x, en2.y, "255,140,70", 34); m.enemies.splice(w, 1);
+        if (Math.abs(en2.x - m.x) < 38 && Math.abs(en2.y - m.y) < 20) {
+          boom(en2.x, en2.y, "255,140,70", 38); m.enemies.splice(w, 1);
           if (m.inv <= 0) hitPlayer();
         }
       }
       // взрывы
       for (var z = m.booms.length - 1; z >= 0; z--) { var bo = m.booms[z]; bo.life += dt; bo.r = bo.max * Math.min(1, bo.life / bo.dur); if (bo.life >= bo.dur) m.booms.splice(z, 1); }
     }
+    function drawAA(c, aa, t, m) {
+      c.save(); c.translate(aa.x, aa.y);
+      // тень
+      c.fillStyle = "rgba(0,0,0,.28)"; c.beginPath(); c.ellipse(0, 6 * aa.sc, 50 * aa.sc, 8 * aa.sc, 0, 0, 6.283); c.fill();
+      c.scale(aa.sc, aa.sc);
+      // кузов (олив)
+      var bg = c.createLinearGradient(0, -30, 0, 8); bg.addColorStop(0, "#86a26a"); bg.addColorStop(0.5, "#587449"); bg.addColorStop(1, "#3a5031");
+      c.fillStyle = bg;
+      c.beginPath(); c.moveTo(-46, -6); c.lineTo(-46, -20); c.lineTo(24, -20); c.lineTo(40, -30); c.lineTo(50, -30); c.lineTo(54, -12); c.lineTo(54, -6); c.closePath(); c.fill();
+      // кабина
+      c.fillStyle = "#b9d7e8"; c.beginPath(); c.moveTo(34, -27); c.lineTo(46, -27); c.lineTo(50, -16); c.lineTo(34, -16); c.closePath(); c.fill();
+      c.fillStyle = "rgba(255,255,255,.5)"; c.beginPath(); c.moveTo(36, -26); c.lineTo(42, -26); c.lineTo(40, -17); c.lineTo(36, -17); c.closePath(); c.fill();
+      // колёса
+      [-30, -8, 32].forEach(function (wx) {
+        c.fillStyle = "#1d2320"; c.beginPath(); c.arc(wx, -2, 9, 0, 6.283); c.fill();
+        c.fillStyle = "#93a08f"; c.beginPath(); c.arc(wx, -2, 3.6, 0, 6.283); c.fill();
+        c.strokeStyle = "#4a5648"; c.lineWidth = 1.3;
+        c.beginPath(); c.moveTo(wx + Math.cos(aa.wheel) * 6.5, -2 + Math.sin(aa.wheel) * 6.5); c.lineTo(wx - Math.cos(aa.wheel) * 6.5, -2 - Math.sin(aa.wheel) * 6.5); c.stroke();
+      });
+      c.restore();
+      // зенитная пушка (целится в самолёт)
+      var bx = aa.x - 6 * aa.sc, by = aa.y - 30 * aa.sc;
+      var g = Math.atan2(m.y - by, m.x - bx);
+      c.save(); c.translate(bx, by);
+      c.fillStyle = "#4d6640"; c.beginPath(); c.arc(0, 0, 11 * aa.sc, 0, 6.283); c.fill();
+      c.fillStyle = "#71915c"; c.beginPath(); c.arc(0, 0, 6 * aa.sc, 0, 6.283); c.fill();
+      c.strokeStyle = "#2f3e2a"; c.lineWidth = 5 * aa.sc; c.lineCap = "round";
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(g) * 36 * aa.sc, Math.sin(g) * 36 * aa.sc); c.stroke();
+      c.strokeStyle = "#8aa574"; c.lineWidth = 2 * aa.sc;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(g) * 34 * aa.sc, Math.sin(g) * 34 * aa.sc); c.stroke();
+      c.restore();
+    }
     function drawGame(t) {
       var m = mini; if (!m) return;
+      // ПВО
+      if (m.aa) drawAA(ctx, m.aa, t, m);
+      // пули игрока — светящиеся трассы
       ctx.lineCap = "round";
       for (var i = 0; i < m.bullets.length; i++) {
         var b = m.bullets[i];
-        ctx.strokeStyle = "rgba(255,225,130,.95)"; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.moveTo(b.x - 9, b.y); ctx.lineTo(b.x + 4, b.y); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,236,150,.35)"; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(b.x - 26, b.y); ctx.lineTo(b.x + 6, b.y); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,246,200,.98)"; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(b.x - 22, b.y); ctx.lineTo(b.x + 5, b.y); ctx.stroke();
       }
+      // пули врагов и ПВО
       for (var q = 0; q < m.ebullets.length; q++) {
         var eb = m.ebullets[q];
-        ctx.fillStyle = "rgba(255,140,120,.35)"; ctx.beginPath(); ctx.arc(eb.x, eb.y, 6.5, 0, 6.283); ctx.fill();
-        ctx.fillStyle = "#ff7d6e"; ctx.beginPath(); ctx.arc(eb.x, eb.y, 3, 0, 6.283); ctx.fill();
+        var col = eb.aa ? "255,190,90" : "255,120,110";
+        ctx.fillStyle = "rgba(" + col + ",.35)"; ctx.beginPath(); ctx.arc(eb.x, eb.y, eb.aa ? 9 : 7, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "rgb(" + col + ")"; ctx.beginPath(); ctx.arc(eb.x, eb.y, eb.aa ? 4 : 3, 0, 6.283); ctx.fill();
       }
-      for (var k = 0; k < m.enemies.length; k++) drawSidePlane(ctx, m.enemies[k].x, m.enemies[k].y, m.enemies[k].sc, -1, "#7a2f3a", "#a8414f", "rgba(255,90,90,.9)");
+      // враги (носом влево)
+      for (var k = 0; k < m.enemies.length; k++) drawSidePlane(ctx, m.enemies[k].x, m.enemies[k].y, m.enemies[k].sc, -1, m.enemies[k].pal, t);
+      // ракета
+      if (m.rocket) {
+        var r = m.rocket;
+        for (var ri = 0; ri < r.trail.length; ri++) {
+          var tr = r.trail[ri], fa = ri / r.trail.length;
+          ctx.fillStyle = "rgba(215,222,235," + (0.42 * tr.a * fa) + ")";
+          ctx.beginPath(); ctx.arc(tr.x, tr.y, 2 + fa * 5, 0, 6.283); ctx.fill();
+        }
+        ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.ang + Math.PI / 2); ctx.scale(1.45, 1.45);
+        var fl = (r.phase === "fly" ? 15 : 6) + 6 * Math.abs(Math.sin(t * 42 + r.x));
+        var fg = ctx.createLinearGradient(0, 10, 0, 10 + fl);
+        fg.addColorStop(0, "rgba(255,255,225,.96)"); fg.addColorStop(0.4, "rgba(255,180,60,.9)"); fg.addColorStop(1, "rgba(255,80,40,0)");
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-4.6, 9); ctx.quadraticCurveTo(0, 10 + fl, 4.6, 9); ctx.closePath(); ctx.fill();
+        var rg = ctx.createLinearGradient(-6, 0, 6, 0); rg.addColorStop(0, "#f2f5fa"); rg.addColorStop(0.5, "#cfd6e0"); rg.addColorStop(1, "#8f99a8");
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.moveTo(0, -17); ctx.quadraticCurveTo(6.2, -8, 5, 7); ctx.lineTo(-5, 7); ctx.quadraticCurveTo(-6.2, -8, 0, -17); ctx.fill();
+        ctx.fillStyle = "#d94c16"; ctx.beginPath(); ctx.moveTo(0, -17); ctx.quadraticCurveTo(4.8, -10, 4.2, -4.5); ctx.lineTo(-4.2, -4.5); ctx.quadraticCurveTo(-4.8, -10, 0, -17); ctx.fill();
+        ctx.fillStyle = "#8f2f12";
+        ctx.beginPath(); ctx.moveTo(-5, 3); ctx.lineTo(-11.5, 12.5); ctx.lineTo(-4.6, 8.5); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(5, 3); ctx.lineTo(11.5, 12.5); ctx.lineTo(4.6, 8.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(-1.2, -3, 2.4, 9);
+        ctx.restore();
+      }
+      // парашютисты
+      for (var pi = 0; pi < m.paras.length; pi++) {
+        var pr = m.paras[pi];
+        ctx.save(); ctx.translate(pr.x, pr.y);
+        if (pr.state === "chute") {
+          var sw = Math.sin(t * 1.6 + pr.ph) * 3.5;
+          ctx.strokeStyle = "rgba(245,245,245,.85)"; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(-17, -32 + sw); ctx.lineTo(-3.5, -12); ctx.moveTo(17, -32 + sw); ctx.lineTo(3.5, -12); ctx.moveTo(0, -39 + sw); ctx.lineTo(-0.8, -12); ctx.stroke();
+          var cg = ctx.createLinearGradient(0, -46, 0, -28); cg.addColorStop(0, "#ffffff"); cg.addColorStop(1, "#d4dde9");
+          ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(-22, -29 + sw); ctx.quadraticCurveTo(0, -58 + sw, 22, -29 + sw); ctx.quadraticCurveTo(0, -35 + sw, -22, -29 + sw); ctx.fill();
+          ctx.fillStyle = "rgba(217,76,22,.9)"; ctx.beginPath(); ctx.moveTo(-22, -29 + sw); ctx.quadraticCurveTo(-11, -48 + sw, 0, -52 + sw); ctx.quadraticCurveTo(-6, -40 + sw, -8, -32 + sw); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "rgba(15,138,143,.9)"; ctx.beginPath(); ctx.moveTo(22, -29 + sw); ctx.quadraticCurveTo(11, -48 + sw, 0, -52 + sw); ctx.quadraticCurveTo(6, -40 + sw, 8, -32 + sw); ctx.closePath(); ctx.fill();
+        } else {
+          ctx.save(); ctx.rotate(pr.rot); ctx.fillStyle = "rgba(230,235,242,.85)"; ctx.beginPath(); ctx.ellipse(6, -24, 14, 6, 0.7, 0, 6.283); ctx.fill(); ctx.restore();
+        }
+        // человечек
+        ctx.fillStyle = "#e9c59b"; ctx.beginPath(); ctx.arc(0, -9, 4.6, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "#6b4a2f"; ctx.beginPath(); ctx.arc(0, -11, 4.6, Math.PI, 0); ctx.fill();
+        ctx.fillStyle = "#3d5a80"; ctx.fillRect(-4.4, -4.8, 8.8, 12.5);
+        ctx.fillStyle = "#2c4160"; ctx.fillRect(-4.4, 2, 8.8, 2.2);
+        ctx.strokeStyle = "#3d5a80"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(-3, 7.5); ctx.lineTo(-6.5, 15); ctx.moveTo(3, 7.5); ctx.lineTo(6.5, 15); ctx.moveTo(-4.4, -2); ctx.lineTo(-9, 3.5); ctx.moveTo(4.4, -2); ctx.lineTo(9, 3.5); ctx.stroke();
+        ctx.restore();
+      }
+      // взрывы
       for (var z = 0; z < m.booms.length; z++) {
         var bo = m.booms[z], f = 1 - bo.life / bo.dur;
-        ctx.strokeStyle = "rgba(" + bo.col + "," + (0.9 * f) + ")"; ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(" + bo.col + "," + (0.9 * f) + ")"; ctx.lineWidth = 2.8;
         ctx.beginPath(); ctx.arc(bo.x, bo.y, bo.r, 0, 6.283); ctx.stroke();
-        ctx.fillStyle = "rgba(255,240,190," + (0.8 * f) + ")";
-        for (var s = 0; s < 6; s++) { var a = s * 1.05 + bo.life * 6; ctx.beginPath(); ctx.arc(bo.x + Math.cos(a) * bo.r * 0.85, bo.y + Math.sin(a) * bo.r * 0.85, 2 * f + 0.6, 0, 6.283); ctx.fill(); }
+        ctx.fillStyle = "rgba(255,244,200," + (0.85 * f) + ")";
+        for (var s = 0; s < 7; s++) { var a = s * 0.9 + bo.life * 6; ctx.beginPath(); ctx.arc(bo.x + Math.cos(a) * bo.r * 0.85, bo.y + Math.sin(a) * bo.r * 0.85, 2.2 * f + 0.6, 0, 6.283); ctx.fill(); }
       }
+      // истребитель игрока (мигает при неуязвимости)
       var blink = m.inv > 0 && !m.over && Math.floor(m.t * 12) % 2 === 0;
-      if (!blink && (!m.over || Math.floor(m.t * 8) % 2 === 0)) drawSidePlane(ctx, m.x, m.y, 1.05, 1, "#f4f7fb", "#0f8a8f", "#ffcf4a");
-      // HUD: самолётики-жизни и счёт
+      if (!blink && (!m.over || Math.floor(m.t * 8) % 2 === 0)) drawSidePlane(ctx, m.x, m.y, 1.55, 1, PAL_PLAYER, t);
+      // HUD
       ctx.save();
       ctx.textBaseline = "middle";
       for (var hI = 0; hI < 3; hI++) {
         ctx.globalAlpha = hI < m.lives ? 1 : 0.25;
-        drawSidePlane(ctx, 30 + hI * 40, 30, 0.55, 1, hI < m.lives ? "#f4f7fb" : "#8fa3b8", "#0f8a8f", null);
+        drawSidePlane(ctx, 46 + hI * 64, 32, 0.68, 1, hI < m.lives ? PAL_PLAYER : { top: "#aab6c8", body: "#8fa0b5", belly: "#6c7c91", stripe: "#5b6a7e", wing: "#8496ab", wing2: "#6f8096", accent: "#7b8ca1", glass: "#9fb2c4", starFill: "#7b8ca1", starEdge: "#aab6c8" }, 0);
       }
       ctx.globalAlpha = 1;
-      ctx.font = '700 17px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.94)";
-      ctx.textAlign = "left"; ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 6;
-      ctx.fillText("Счёт: " + m.score, 156, 30);
+      ctx.font = '700 22px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.95)";
+      ctx.textAlign = "left"; ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 7;
+      ctx.fillText("Счёт: " + m.score, 240, 32);
       if (m.over) {
+        // окно входа уже вернулось в центр — пишем результат выше него
         ctx.textAlign = "center"; ctx.font = '700 34px "Segoe UI", Arial, sans-serif';
-        ctx.fillStyle = "#ffffff"; ctx.fillText("Самолёт сбит!", W / 2, H * 0.36);
+        ctx.fillStyle = "#ffffff"; ctx.fillText("Самолёт сбит!", W / 2, 86);
         ctx.font = '600 17px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.92)";
-        ctx.fillText("Счёт: " + m.score + " · Пробел — сыграть ещё раз · Esc — выйти", W / 2, H * 0.36 + 36);
+        ctx.fillText("Счёт: " + m.score + " · Пробел — сыграть ещё раз · Esc — выйти", W / 2, 120);
       } else {
-        ctx.textAlign = "center"; ctx.font = '600 13px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.82)";
-        ctx.fillText("← → ↑ ↓ — управление самолётом · Пробел — стрелять · Esc — выйти из игры", W / 2, H - 14);
+        ctx.textAlign = "center"; ctx.font = '600 14px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.85)";
+        ctx.fillText("← → ↑ ↓ — управление · Пробел — пулемёт и ракета (одна в воздухе) · Alt — парашютист · Esc — выйти", W / 2, H - 14);
       }
       ctx.restore();
     }
@@ -2271,7 +2523,7 @@
         ctx.save(); ctx.font = '600 12.5px "Segoe UI", Arial, sans-serif'; ctx.textAlign = "left"; ctx.textBaseline = "middle";
         ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 6;
         ctx.fillStyle = "rgba(255,255,255," + (0.42 + 0.18 * Math.sin(t * 1.5)) + ")";
-        ctx.fillText("Секрет: введите в поле пароля больше 36 пробелов — начнётся игра «Самолёт»", 16, 24);
+        ctx.fillText("Секрет: > 36 пробелов в пароле — игра «Самолёт» · Q — скрыть/показать окно входа", 16, 24);
         ctx.restore();
       }
       var i, p;
@@ -2346,13 +2598,21 @@
     _lockSceneKeyDown = function (e) {
       if (!document.body.classList.contains("locked")) return;
       var k = e.key;
+      // Q (или Й на русской раскладке) — плавно скрыть/показать окно входа
+      if (k === "q" || k === "Q" || k === "й" || k === "Й") {
+        e.preventDefault();
+        var lc = document.querySelector(".lock-card");
+        if (lc) setCardHidden(!lc.classList.contains("lock-card-hidden"));
+        return;
+      }
       if (mini) {
-        if (k === "Escape") { e.preventDefault(); mini = null; keys = {}; return; }
+        if (k === "Escape") { e.preventDefault(); mini = null; keys = {}; setCardHidden(false); return; }
         if (k === " " || k === "Spacebar" || e.code === "Space") {
           e.preventDefault();
-          if (mini.over) { startGame(); } else { keys.Space = true; }
+          if (mini.over) { startGame(); } else { if (!e.repeat) launchRocket(); keys.Space = true; }
           return;
         }
+        if (k === "Alt") { e.preventDefault(); if (!e.repeat) dropParatrooper(); return; }
         if (k === "ArrowUp" || k === "ArrowDown" || k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); keys[k] = true; return; }
       }
     };
@@ -2364,7 +2624,7 @@
     window.addEventListener("keydown", _lockSceneKeyDown);
     window.addEventListener("keyup", _lockSceneKeyUp);
     // небольшой отладочный доступ к состоянию сцены (используется в автотестах, на вид не влияет)
-    try { window.__lockSceneState = function () { return { season: season, period: period, stars: stars.length, meteors: meteors.length, planes: skyPlanes.length, mini: mini ? { over: mini.over, score: mini.score, lives: mini.lives, enemies: mini.enemies.length, bullets: mini.bullets.length, ebullets: mini.ebullets.length, x: Math.round(mini.x), y: Math.round(mini.y), entered: mini.entered } : null }; }; } catch (e8) {}
+    try { window.__lockSceneState = function () { return { season: season, period: period, stars: stars.length, meteors: meteors.length, planes: skyPlanes.length, mini: mini ? { over: mini.over, score: mini.score, lives: mini.lives, enemies: mini.enemies.length, bullets: mini.bullets.length, ebullets: mini.ebullets.length, x: Math.round(mini.x), y: Math.round(mini.y), entered: mini.entered, rocket: !!mini.rocket, rockets: mini.rockets || 0, paras: mini.paras.length, aa: mini.aa ? mini.aa.state : null, cardHidden: (function () { var c = document.querySelector(".lock-card"); return !!(c && c.classList.contains("lock-card-hidden")); })() } : null }; }; } catch (e8) {}
     resize();
     _lockSceneResize = function () { resize(); if (reduce) draw(0, 0); };
     window.addEventListener("resize", _lockSceneResize);
