@@ -88,6 +88,21 @@
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
 
+  <!-- окно переименования формочки (админ-режим «Бан: крестики вкл») -->
+  <div class="rename-modal" id="renameModal" hidden>
+    <div class="rename-card" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+      <h3 id="renameTitle">Переименовать формочку</h3>
+      <div class="rename-sub" id="renameSub"></div>
+      <input type="text" id="renameInput" maxlength="80" autocomplete="off" placeholder="Новое название">
+      <div class="rename-err" id="renameErr" hidden>Введите название</div>
+      <div class="rename-actions">
+        <button type="button" class="btn-primary" id="renameSave">Сохранить</button>
+        <button type="button" class="btn-ghost" id="renameReset">Вернуть исходное</button>
+        <button type="button" class="btn-ghost" id="renameCancel">Отмена</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <noscript><div style="padding:24px;text-align:center">Для работы каталога включите JavaScript.</div></noscript>

@@ -15,6 +15,7 @@
   // «бан» формочек (админ-режим, пароль администратора 587587): забаненные (можно восстановить) и удалённые навсегда
   var BAN_KEY = "favoka_banned_v1";
   var DEL_KEY = "favoka_deleted_v1";
+  var NAMES_KEY = "favoka_names_v1";
   var OLD_BAN_KEY = "favoka_extra_banned_v1";
   var ADMIN_PASS = "587587";
   var RELAY_BASE = String(CFG.relayUrl || "https://favoka-orders-relay.netlify.app/api/orders").replace(/\/api\/orders\/?$/, "");
@@ -26,6 +27,25 @@
     } catch (e) { return []; }
   }
   function saveList(key, arr) { try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) {} }
+  function loadNames() {
+    try {
+      var o = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
+      return (o && typeof o === "object" && !Array.isArray(o)) ? o : {};
+    } catch (e) { return {}; }
+  }
+  function saveNames() { try { localStorage.setItem(NAMES_KEY, JSON.stringify(state.names || {})); } catch (e) {} }
+  // применяет переименования (state.names) ко всем товарам: карточки, поиск, сортировка, корзина, карточка товара
+  function applyNameOverrides() {
+    var map = state.names || {};
+    function apply(list) {
+      (list || []).forEach(function (p) {
+        if (p._origName === undefined) p._origName = p.name;
+        var nn = map[p.slug];
+        p.name = (typeof nn === "string" && nn.trim()) ? nn : p._origName;
+      });
+    }
+    apply(PRODUCTS); apply(EXTRA.products || []);
+  }
   function isHiddenSlug(slug) { return state.banned.indexOf(slug) !== -1 || state.deleted.indexOf(slug) !== -1; }
   function uniqPush(arr, s) { if (arr.indexOf(s) === -1) arr.push(s); }
   var CAPTIONS = ["С мозаикой", "Пустая форма", "Размеры", "Вид сзади"];
@@ -67,11 +87,14 @@
     restoreScroll: null,
     banned: loadList(BAN_KEY),    // slug-и в бане (скрыты, можно восстановить)
     deleted: loadList(DEL_KEY),   // slug-и удалённые навсегда (скрыты, не показываются в списке «Бан»)
+    names: loadNames(),           // переименования формочек: { slug: "Новое название" }
+    renameSlug: null,             // какую формочку сейчас переименовываем в окне
     bansChecked: false,           // список банов уже запрашивали с relay в этой сессии
     admin: false,                 // вошёл с паролем администратора (587587)
     banMode: 0,                   // 0 — обычный, 1 — крестики вкл (везде), 2 — крестики выкл, 3 — страница «Бан»
     banPrevHash: "#/"             // куда вернуться со страницы «Бан»
   };
+  applyNameOverrides();
   try { state.restoreScroll = Number(sessionStorage.getItem("favoka_cat_scroll") || "") || null; } catch (e) {}
   // перенос старых локальных банов Экстра в общий список
   try {
@@ -180,6 +203,7 @@
   }
 
   var CART_ICON_SVG = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M4 5h2.2l2.1 10.2a2 2 0 0 0 2 1.6h6.9a2 2 0 0 0 2-1.5L21 8H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="20" r="1.5" fill="currentColor"/><circle cx="17.5" cy="20" r="1.5" fill="currentColor"/></svg>';
+  var EDIT_ICON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 20h4L18.5 9.5l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
   function cartQtyOf(slug) {
     var n = 0;
@@ -255,18 +279,60 @@
     b.title = "Админ-режим «Бан»: 1-е нажатие — крестики на всех карточках (и в каталоге, и в Экстре); 2-е — крестики скрыть; 3-е — открыть список забаненных (восстановить / удалить навсегда); ещё раз — выключить";
     b.setAttribute("aria-label", "Админ-режим Бан. " + b.textContent + ". Нажмите, чтобы переключить");
   }
-  function postBan(slug, action) {
+  function postBan(slug, action, extra) {
     try {
-      fetch(BAN_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: slug, action: action }) })
+      var payload = { slug: slug, action: action };
+      if (extra) Object.keys(extra).forEach(function (k) { payload[k] = extra[k]; });
+      fetch(BAN_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (d && d.ok) {
             if (Array.isArray(d.banned)) { state.banned = d.banned.filter(function (s) { return BY_SLUG[s]; }); saveList(BAN_KEY, state.banned); }
             if (Array.isArray(d.deleted)) { state.deleted = d.deleted.filter(function (s) { return BY_SLUG[s]; }); saveList(DEL_KEY, state.deleted); }
+            if (d.names && typeof d.names === "object" && !Array.isArray(d.names)) {
+              state.names = d.names; saveNames(); applyNameOverrides();
+            }
             updateAdminBtn();
           }
         }).catch(function () {});
     } catch (e) {}
+  }
+  // ------------------------------------------------------------ переименование формочек (админ-режим, «крестики вкл»)
+  function openRenameDialog(slug) {
+    var p = BY_SLUG[slug]; if (!p) return;
+    var m = document.getElementById("renameModal"); if (!m) return;
+    state.renameSlug = slug;
+    var sub = document.getElementById("renameSub");
+    if (sub) sub.textContent = "Арт. " + p.sku + (p.extra ? " · Экстра" : "") + " · исходное название: " + (p._origName || p.name);
+    var inp = document.getElementById("renameInput"); if (inp) inp.value = p.name;
+    var err = document.getElementById("renameErr"); if (err) err.hidden = true;
+    m.hidden = false;
+    setTimeout(function () { try { var i2 = document.getElementById("renameInput"); if (i2) { i2.focus(); i2.select(); } } catch (e) {} }, 30);
+  }
+  function closeRenameDialog() {
+    var m = document.getElementById("renameModal"); if (m) m.hidden = true;
+    state.renameSlug = null;
+  }
+  function saveRenameDialog(reset) {
+    var slug = state.renameSlug; if (!slug) { closeRenameDialog(); return; }
+    var p = BY_SLUG[slug]; if (!p) { closeRenameDialog(); return; }
+    var inp = document.getElementById("renameInput");
+    var raw = reset ? "" : (inp ? inp.value : "");
+    var nm = String(raw || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!reset && !nm) { var err = document.getElementById("renameErr"); if (err) err.hidden = false; return; }
+    renameProduct(slug, nm);
+    closeRenameDialog();
+  }
+  function renameProduct(slug, newName) {
+    var p = BY_SLUG[slug]; if (!p || !state.admin) return;
+    var orig = p._origName !== undefined ? p._origName : p.name;
+    var nm = String(newName || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!nm || nm === orig) { delete state.names[slug]; nm = ""; }
+    else state.names[slug] = nm;
+    saveNames(); applyNameOverrides();
+    if (nm) postBan(slug, "rename", { name: nm }); else postBan(slug, "unrename");
+    refreshCurrentView();
+    showToast(nm ? "Название изменено: " + nm : "Название возвращено: " + orig);
   }
   function loadBansFromRelay() {
     state.bansChecked = true;
@@ -285,6 +351,13 @@
           state.deleted.forEach(function (s) { if (md.indexOf(s) === -1) md.push(s); });
           if (md.length !== state.deleted.length) changed = true;
           state.deleted = md; saveList(DEL_KEY, md);
+        }
+        if (d.names && typeof d.names === "object" && !Array.isArray(d.names)) {
+          var ns = {};
+          Object.keys(d.names).forEach(function (k) { if (typeof d.names[k] === "string" && d.names[k].trim()) ns[k] = d.names[k]; });
+          if (JSON.stringify(ns) !== JSON.stringify(state.names)) {
+            changed = true; state.names = ns; saveNames(); applyNameOverrides();
+          }
         }
         updateAdminBtn();
         if (changed) refreshCurrentView();
@@ -414,7 +487,8 @@
           '</a>' +
           '<span class="sku-chip">Арт. ' + esc(p.sku) + '</span>' +
           ((state.admin && state.view === "catalog" && state.banMode === 1 && !isHiddenSlug(p.slug))
-            ? '<button class="card-ban" type="button" data-slug="' + p.slug + '" aria-label="Отправить в бан: ' + esc(p.name) + '" title="В бан (×) — скрыть формочку для всех">×</button>'
+            ? '<button class="card-edit" type="button" data-slug="' + p.slug + '" aria-label="Переименовать: ' + esc(p.name) + '" title="Переименовать формочку">' + EDIT_ICON_SVG + '</button>' +
+              '<button class="card-ban" type="button" data-slug="' + p.slug + '" aria-label="Отправить в бан: ' + esc(p.name) + '" title="В бан (×) — скрыть формочку для всех">×</button>'
             : '') +
           cardCartBtn(p, inCart, 'card-cart-img') +   /* на телефоне — кружок в углу картинки */
         '</div>' +
@@ -2425,6 +2499,12 @@
     if (appEl) appEl.addEventListener("click", function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
+      var editBtn = t.closest(".card-edit");
+      if (editBtn) {
+        e.preventDefault(); e.stopPropagation();
+        openRenameDialog(editBtn.getAttribute("data-slug"));
+        return;
+      }
       var banBtn = t.closest(".card-ban");
       if (banBtn) {
         e.preventDefault(); e.stopPropagation();
@@ -2501,6 +2581,15 @@
     router();
     loadBansFromRelay();
     var adminBtn = $("#adminBanBtn"); if (adminBtn) adminBtn.addEventListener("click", onAdminBanClick);
+    // окно переименования формочки
+    var rmSave = $("#renameSave"); if (rmSave) rmSave.addEventListener("click", function () { saveRenameDialog(false); });
+    var rmReset = $("#renameReset"); if (rmReset) rmReset.addEventListener("click", function () { saveRenameDialog(true); });
+    var rmCancel = $("#renameCancel"); if (rmCancel) rmCancel.addEventListener("click", closeRenameDialog);
+    var rmModal = $("#renameModal"); if (rmModal) rmModal.addEventListener("click", function (e) { if (e.target === rmModal) closeRenameDialog(); });
+    var rmInput = $("#renameInput"); if (rmInput) rmInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); saveRenameDialog(false); }
+      else if (e.key === "Escape") { e.preventDefault(); closeRenameDialog(); }
+    });
     updateAdminBtn();
     var lockBtn = $("#lockSite"); if (lockBtn) lockBtn.addEventListener("click", lockSite);
   }

@@ -291,6 +291,28 @@ body.intro-open{overflow:hidden}
 }
 .card-ban:hover{background:#c0392b;border-color:#c0392b;color:#fff}
 .card-ban:active{transform:scale(1.12,1.12)}
+/* карандаш «переименовать» рядом с крестиком (только в админ-режиме «крестики вкл») */
+.card-edit{
+  position:absolute;top:8px;right:42px;z-index:4;width:28px;height:28px;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,250,242,.94);border:1px solid rgba(0,95,110,.38);color:#005a61;
+  cursor:pointer;box-shadow:0 2px 7px rgba(40,25,10,.22);-webkit-tap-highlight-color:transparent;
+  transition:background .15s,color .15s,border-color .15s,transform .12s;
+}
+.card-edit:hover{background:#0f8a8f;border-color:#0f8a8f;color:#fff}
+.card-edit:active{transform:scale(1.12,1.12)}
+/* окно переименования */
+.rename-modal{position:fixed;inset:0;z-index:320;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(24,14,6,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.rename-modal[hidden]{display:none !important}
+.rename-card{width:min(440px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px 20px 18px;box-shadow:0 26px 70px rgba(40,25,10,.35)}
+.rename-card h3{font-family:var(--serif);font-size:23px;margin:0 0 4px;color:var(--ink)}
+.rename-sub{font-size:12.5px;color:var(--ink-mute);margin-bottom:12px}
+.rename-card input{width:100%;height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);padding:0 14px;font-size:17px;font-weight:600;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+.rename-card input:focus{border-color:rgba(184,92,43,.6);box-shadow:0 0 0 4px rgba(184,92,43,.13)}
+.rename-err{margin-top:8px;font-size:13px;font-weight:600;color:#c0392b}
+.rename-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.rename-actions .btn-primary{height:42px;padding:0 18px;font-size:14.5px}
+.rename-actions .btn-ghost{height:42px;padding:0 13px;font-size:13.5px}
 .card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--ink-mute);margin-top:auto;padding-top:4px}
 .card-meta .thick{white-space:nowrap}
 .empty-state{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--ink-soft)}
@@ -592,6 +614,8 @@ a.btn-primary{text-decoration:none}
   /* артикул на фото — в 1,5 раза меньше, чтобы почти не перекрывать картинку */
   .sku-chip{font-size:7.5px;padding:2px 5px;top:5px;left:5px;line-height:1.25;letter-spacing:.02em;box-shadow:0 1px 4px rgba(40,25,10,.12)}
   .card-ban{top:4px;right:4px;width:24px;height:24px;font-size:16px}
+  .card-edit{top:4px;right:32px;width:24px;height:24px}
+  .card-edit svg{width:13px;height:13px}
   .banned-list{grid-template-columns:1fr;gap:9px}
   .banned-item{padding:8px;gap:9px;border-radius:14px}
   .banned-img{width:72px;height:72px;border-radius:10px}
