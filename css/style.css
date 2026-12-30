@@ -514,7 +514,10 @@ a.btn-primary{text-decoration:none}
 
 /* ---------- footer ---------- */
 .footer{background:#2c1f16;color:#e9dcc9;margin-top:50px}
-.footer-inner{max-width:1240px;margin:0 auto;padding:30px 20px 26px;display:grid;grid-template-columns:1.1fr .9fr;gap:26px}
+.footer-inner{max-width:1240px;margin:0 auto;padding:30px 20px 26px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px;align-items:stretch}
+/* логотип слева — по центру высоты подвала; текст справа — сразу за логотипом, без полупустой колонки */
+.footer-brand{display:flex;align-items:center;justify-content:flex-start;min-height:100%}
+.footer-info{max-width:660px}
 .footer-brand strong{font-family:var(--serif);font-size:24px;color:#fdf6ea}
 .footer-logo{display:block;height:96px;width:auto}
 /* логотип в подвале — ссылка на официальный сайт favoka.art */
@@ -599,7 +602,9 @@ a.btn-primary{text-decoration:none}
   .m-more .buy-note{display:flex;margin:0 0 12px}
   .similar{margin-top:22px}
   .similar h2{font-size:21px;margin-bottom:10px}
-  .footer-inner{grid-template-columns:1fr;gap:16px}
+  .footer-inner{grid-template-columns:1fr;gap:18px}
+  .footer-brand{min-height:0}
+  .footer-info{max-width:none}
   .similar-row{grid-auto-columns:150px}
 }
 @media (max-width:640px){
