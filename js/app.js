@@ -1268,6 +1268,28 @@
       c2.lineTo(x0 + rd, y0 + h0); c2.quadraticCurveTo(x0, y0 + h0, x0, y0 + h0 - rd);
       c2.lineTo(x0, y0 + rd); c2.quadraticCurveTo(x0, y0, x0 + rd, y0); c2.closePath();
     }
+    // спрайты плиток (готовим один раз): рисовать ~1300 готовых картинок на кадр намного быстрее,
+    // чем каждый раз строить градиенты — анимация идёт плавно даже на слабых устройствах
+    var sprites = {};
+    function tileSprite(col, white) {
+      var key = white ? "w" : col;
+      if (sprites[key]) return sprites[key];
+      var px = Math.max(28, Math.round(cell * DPR * 1.5));
+      var sc = document.createElement("canvas"); sc.width = px; sc.height = px;
+      var c2 = sc.getContext("2d");
+      var pad = px * 0.04, w0 = px - 2 * pad, rd = Math.max(2, w0 * 0.13);
+      c2.fillStyle = col; rr(c2, pad, pad, w0, w0, rd); c2.fill();
+      if (!white) {
+        var gr = c2.createLinearGradient(pad, pad, px - pad, px - pad);
+        gr.addColorStop(0, "rgba(255,255,255,.40)"); gr.addColorStop(0.5, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(0,0,0,.12)");
+        c2.fillStyle = gr; rr(c2, pad, pad, w0, w0, rd); c2.fill();
+        c2.fillStyle = "rgba(255,255,255,.28)";
+        rr(c2, pad + w0 * 0.13, pad + w0 * 0.12, w0 * 0.30, w0 * 0.15, w0 * 0.06); c2.fill();
+      }
+      sprites[key] = sc; return sc;
+    }
+    PAL.forEach(function (c) { tileSprite(c, false); });
+    tileSprite("#ffffff", true);
     function finish() {
       if (finished) return; finished = true;
       if (raf) cancelAnimationFrame(raf);
@@ -1280,7 +1302,7 @@
       var t = (now - start) / 1000;
       // фон прозрачный: под мозаикой ВСЕГДА виден сам сайт (canvas — как занавес поверх страницы)
       ctx.clearRect(0, 0, W, H);
-      // «белый лист»: в начале непрозрачный, затем (1.55→1.95 с) тает — сайт проявляется под плитками,
+      // «белый лист»: в начале непрозрачный, затем (0.72→1.08 с) тает — сайт проявляется под плитками,
       // а плитки расходятся от центра, как шторы, и мозаика исчезает, открывая страницу
       var sheetA = t <= 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.36);
       sheetA = sheetA * sheetA * (3 - 2 * sheetA);
@@ -1303,21 +1325,13 @@
           rot = q.rot * e * 0.7;
         }
         if (sc <= 0.002 || al <= 0.002) continue;
-        var s = (cell - gap) * sc;
+        var ds = ((cell - gap) * sc) / 0.92;   // спрайт имеет поля 4% с каждой стороны
+        var spr = sprites[q.white ? "w" : q.col];
         ctx.save();
         ctx.globalAlpha = al;
         ctx.translate(q.x + dx, q.y + dy);
-        ctx.rotate(rot);
-        ctx.fillStyle = q.white ? "#ffffff" : q.col;
-        rr(ctx, -s / 2, -s / 2, s, s, Math.max(1.5, s * 0.13)); ctx.fill();
-        if (!q.white) {
-          // объём и стеклянный блик
-          var gr = ctx.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2);
-          gr.addColorStop(0, "rgba(255,255,255,.40)"); gr.addColorStop(0.5, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(0,0,0,.12)");
-          ctx.fillStyle = gr; ctx.fill();
-          ctx.fillStyle = "rgba(255,255,255,.28)";
-          rr(ctx, -s / 2 + s * 0.13, -s / 2 + s * 0.12, s * 0.30, s * 0.15, s * 0.06); ctx.fill();
-        }
+        if (rot) ctx.rotate(rot);
+        ctx.drawImage(spr, -ds / 2, -ds / 2, ds, ds);
         ctx.restore();
       }
       if (t < TOTAL / 1000) raf = requestAnimationFrame(frame);
