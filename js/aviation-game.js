@@ -1234,7 +1234,91 @@
    *  ФОН — ночное небо, луна, звёзды, дальний и ближний город, домики,
    *  ёлки, снег. Рисуется один раз в offscreen-canvas при старте/ресайзе.
    * ===================================================================== */
-  function buildBackground(W, H, groundY, res) {
+
+  // ------------------------- тема оформления боя: сезон + время суток (как на экране входа)
+  function getAviaTheme(d) {
+    var now = d || new Date();
+    var m = now.getMonth(), h = now.getHours();
+    var season = (m === 11 || m === 0 || m === 1) ? 'winter' : (m <= 4 ? 'spring' : (m <= 7 ? 'summer' : 'autumn'));
+    var period = (h >= 5 && h < 11) ? 'morning' : (h >= 11 && h < 17) ? 'day' : (h >= 17 && h < 22) ? 'evening' : 'night';
+    var night = period === 'night' || period === 'evening';
+    var T = { season: season, period: period, night: night };
+    var SKY = {
+      winter: {
+        night: ['#04091b', '#071732', '#0c2547', '#143a64', '#20527e'],
+        evening: ['#131c44', '#322f6b', '#6b4682', '#c96b6e', '#f29a62'],
+        morning: ['#6fa8e0', '#93bfea', '#c2dcf3', '#f2d9c8', '#ffe9c8'],
+        day: ['#4f97de', '#6fb0e8', '#9ccbf2', '#cbe4f7', '#e9f4fb']
+      },
+      spring: {
+        night: ['#050f24', '#0b1f3f', '#122f56', '#1c4068', '#2a5478'],
+        evening: ['#1d2a5a', '#4d3f78', '#94507f', '#e8846a', '#f7a86e'],
+        morning: ['#6ea9e2', '#9cc8ee', '#c9e2f7', '#ffe3d8', '#fff0da'],
+        day: ['#4d9be6', '#72b6ee', '#a3d3f6', '#d4eafb', '#eef8ff']
+      },
+      summer: {
+        night: ['#04122a', '#082244', '#0e3258', '#16456e', '#225a80'],
+        evening: ['#1b2760', '#453b82', '#a04b7c', '#f08a5c', '#ffb070'],
+        morning: ['#5fa4e6', '#8fc4f2', '#bfe0f8', '#ffeed6', '#fff6dd'],
+        day: ['#3f90e2', '#63acee', '#93cbf6', '#c8e8fb', '#e9f7ff']
+      },
+      autumn: {
+        night: ['#070f22', '#101b36', '#1a2946', '#263554', '#32425e'],
+        evening: ['#24285a', '#5e3f76', '#a35a6e', '#ea8a58', '#f6b26a'],
+        morning: ['#7ba3d4', '#a9c1e0', '#d6d6e2', '#ffe0c2', '#ffeccd'],
+        day: ['#6b98cd', '#93b8e0', '#bfd6ec', '#e8e3d6', '#f7ede0']
+      }
+    };
+    T.sky = SKY[season][period];
+    T.warmglow = period === 'evening' ? 0.34 : period === 'night' ? 0.16 : period === 'morning' ? 0.14 : 0.10;
+    T.glowCol = night ? '255,150,70' : '255,225,170';
+    T.moon = period === 'night';
+    T.sun = !T.moon;
+    T.sunCol = period === 'evening' ? ['#fff3d0', '#ffb45a', '#ff8a3c'] : period === 'morning' ? ['#fffbe6', '#ffe08a', '#ffc95a'] : ['#ffffff', '#ffe98a', '#ffd45e'];
+    T.starCount = period === 'night' ? 340 : period === 'evening' ? 90 : 0;
+    T.twinkleCount = period === 'night' ? 70 : period === 'evening' ? 16 : 0;
+    T.skyFx = night;
+    T.cityWall = { night: ['#1a3054', '#12233f', '#0a1529'], evening: ['#2a2a50', '#201d3c', '#15122a'], morning: ['#a9b9cf', '#8799b2', '#697b93'], day: ['#a3b6ce', '#7f95b2', '#60758f'] }[period];
+    T.farCity = { night: ['rgba(22,52,94,0.72)', 'rgba(14,34,64,0.85)'], evening: ['rgba(40,40,86,0.72)', 'rgba(24,24,52,0.85)'], morning: ['rgba(120,145,180,0.62)', 'rgba(100,125,165,0.78)'], day: ['rgba(125,155,195,0.62)', 'rgba(105,135,180,0.78)'] }[period];
+    T.winLit = period === 'evening' ? 0.58 : period === 'night' ? 0.42 : period === 'morning' ? 0.10 : 0.04;
+    T.farWinLit = period === 'evening' ? 0.24 : period === 'night' ? 0.16 : period === 'morning' ? 0.04 : 0.0;
+    T.winGlow = period === 'evening' ? 0.22 : period === 'night' ? 0.15 : 0.05;
+    T.unlitWin = night ? 'rgba(96,128,168,0.28)' : 'rgba(165,205,240,0.6)';
+    T.roofSnow = season === 'winter';
+    T.cityEdge = night ? 'rgba(140,190,255,0.10)' : 'rgba(255,255,255,0.28)';
+    T.ground = {
+      winter: ['#dceaf7', '#c6d9ed', '#a0bad8', '#7c99bd'],
+      spring: ['#98d07c', '#7cc066', '#5fa851', '#4a8f44'],
+      summer: ['#84cd6a', '#62b554', '#489c44', '#387f39'],
+      autumn: ['#dcb471', '#c49450', '#a5763c', '#835c2e']
+    }[season];
+    T.groundTop = season === 'winter' ? 'rgba(240,248,255,0.6)' : (season === 'autumn' ? 'rgba(255,236,190,0.45)' : 'rgba(215,245,180,0.5)');
+    T.bank = {
+      winter: ['#9db8d8', '#7f9bbe', '#6480a6'],
+      spring: ['#79c163', '#5aa74d', '#478f40'],
+      summer: ['#64b656', '#489546', '#387c3a'],
+      autumn: ['#cf9d5c', '#ad7a42', '#8a5f31']
+    }[season];
+    T.bankEdge = season === 'winter' ? 'rgba(240,248,255,0.92)' : (season === 'autumn' ? 'rgba(255,230,180,0.65)' : 'rgba(220,250,190,0.65)');
+    T.houseWall = night ? ['#434a60', '#272c3c'] : ['#c79b72', '#9b7350'];
+    T.houseRoof = night ? ['#2e3548', '#1a1f2c'] : ['#9a5a3c', '#6e3c28'];
+    T.houseWinLit = period !== 'day';
+    T.door = night ? '#2a1e18' : '#5a3a22';
+    T.fence = night ? '#39425a' : '#8a6a48';
+    T.pine = night ? ['#245861', '#11353e'] : ['#3a8a5a', '#1e5c3a'];
+    T.pineSnow = season === 'winter';
+    T.trees = season === 'winter' ? [] : [
+      { x: 96, base: 6, h: 74, crown: season === 'spring' ? '#86c96d' : season === 'summer' ? '#3f9e4b' : '#e07b2e', dots: season === 'spring' ? '#ffc0d8' : season === 'summer' ? '#9fe07a' : '#ffd35e' },
+      { x: 238, base: 5, h: 62, crown: season === 'spring' ? '#8fd27a' : season === 'summer' ? '#4aa854' : '#d96a24', dots: season === 'spring' ? '#ffe0ec' : season === 'summer' ? '#a9e884' : '#f2b84a' },
+      { x: 350, base: 4, h: 58, crown: season === 'spring' ? '#7fc66b' : season === 'summer' ? '#389244' : '#c95a1e', dots: season === 'spring' ? '#ffc0d8' : season === 'summer' ? '#8fd46a' : '#ffd35e' }
+    ];
+    T.particles = season === 'winter' ? 'snow' : season === 'spring' ? 'petals' : season === 'summer' ? 'leaves_green' : 'leaves_autumn';
+    T.partCount = season === 'winter' ? 1 : season === 'spring' ? 0.45 : season === 'summer' ? 0.25 : 0.55;
+    T.partCols = season === 'winter' ? ['#ffffff'] : season === 'spring' ? ['#ffc2d1', '#ffb0c4', '#ffe0ea', '#fff3f7'] : season === 'summer' ? ['#4fb858', '#3a9e4b', '#8fd46a'] : ['#d94c16', '#e8682f', '#e7b25a', '#c9431a', '#f0b24a'];
+    return T;
+  }
+
+  function buildBackground(W, H, groundY, res, T) {
     const M = 40;
     const c = document.createElement('canvas');
     c.width = Math.ceil((W + M * 2) * res);
@@ -1252,61 +1336,98 @@
 
     // ---------- 1. Небо ----------
     const sky = g.createLinearGradient(0, -M, 0, groundY);
-    sky.addColorStop(0, '#04091b');
-    sky.addColorStop(0.3, '#071732');
-    sky.addColorStop(0.6, '#0c2547');
-    sky.addColorStop(0.82, '#143a64');
-    sky.addColorStop(1, '#20527e');
+    const SK = T.sky;
+    sky.addColorStop(0, SK[0]);
+    sky.addColorStop(0.3, SK[1]);
+    sky.addColorStop(0.6, SK[2]);
+    sky.addColorStop(0.82, SK[3]);
+    sky.addColorStop(1, SK[4]);
     g.fillStyle = sky;
     g.fillRect(-M, -M, W + M * 2, H + M * 2);
 
     // тёплое зарево города у горизонта (справа)
     let glow = g.createRadialGradient(W * 0.78, groundY, 10, W * 0.78, groundY, W * 0.5);
-    glow.addColorStop(0, 'rgba(255,150,70,0.16)');
-    glow.addColorStop(0.5, 'rgba(255,130,70,0.07)');
-    glow.addColorStop(1, 'rgba(255,130,70,0)');
+    glow.addColorStop(0, 'rgba(' + T.glowCol + ',' + T.warmglow + ')');
+    glow.addColorStop(0.5, 'rgba(' + T.glowCol + ',' + (T.warmglow * 0.45).toFixed(3) + ')');
+    glow.addColorStop(1, 'rgba(' + T.glowCol + ',0)');
     g.fillStyle = glow;
     g.fillRect(-M, groundY - W * 0.5, W + M * 2, W * 0.5);
 
-    // ---------- 2. Луна ----------
+    // ---------- 2. Луна (ночью) или солнце (утром, днём, вечером)
     const mx = Math.round(W * 0.82);
-    const my = Math.max(70, Math.round(H * 0.135));
     const mr = 24;
-    const halo = g.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 5.6);
-    halo.addColorStop(0, 'rgba(196,222,255,0.46)');
-    halo.addColorStop(0.3, 'rgba(140,186,255,0.16)');
-    halo.addColorStop(1, 'rgba(120,170,255,0)');
-    g.fillStyle = halo;
-    g.beginPath();
-    g.arc(mx, my, mr * 5.6, 0, TAU);
-    g.fill();
-    const disc = g.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.1, mx, my, mr);
-    disc.addColorStop(0, '#fffef6');
-    disc.addColorStop(0.7, '#eef0e6');
-    disc.addColorStop(1, '#c6d3e6');
-    g.fillStyle = disc;
-    g.beginPath();
-    g.arc(mx, my, mr, 0, TAU);
-    g.fill();
-    g.save();
-    g.beginPath();
-    g.arc(mx, my, mr - 1, 0, TAU);
-    g.clip();
-    g.fillStyle = 'rgba(150,166,192,0.3)';
-    [[-6, -4, 7, 5.5], [7, 3, 5.5, 4.5], [-2, 9, 4, 3], [9, -10, 3.5, 3], [-12, 5, 3, 2.5]].forEach(([dx, dy, rx, ry]) => {
+    if (T.moon) {
+      const my = Math.max(70, Math.round(H * 0.135));
+      const halo = g.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 5.6);
+      halo.addColorStop(0, 'rgba(196,222,255,0.46)');
+      halo.addColorStop(0.3, 'rgba(140,186,255,0.16)');
+      halo.addColorStop(1, 'rgba(120,170,255,0)');
+      g.fillStyle = halo;
       g.beginPath();
-      g.ellipse(mx + dx, my + dy, rx, ry, 0.4, 0, TAU);
+      g.arc(mx, my, mr * 5.6, 0, TAU);
       g.fill();
-    });
-    g.fillStyle = 'rgba(90,110,150,0.12)';
-    g.beginPath();
-    g.arc(mx - 4, my - 5, mr, 0, TAU);
-    g.arc(mx + 3, my - 2, mr * 0.94, 0, TAU);
-    g.fill('evenodd');
-    g.restore();
+      const disc = g.createRadialGradient(mx - mr * 0.35, my - mr * 0.35, mr * 0.1, mx, my, mr);
+      disc.addColorStop(0, '#fffef6');
+      disc.addColorStop(0.7, '#eef0e6');
+      disc.addColorStop(1, '#c6d3e6');
+      g.fillStyle = disc;
+      g.beginPath();
+      g.arc(mx, my, mr, 0, TAU);
+      g.fill();
+      g.save();
+      g.beginPath();
+      g.arc(mx, my, mr - 1, 0, TAU);
+      g.clip();
+      g.fillStyle = 'rgba(150,166,192,0.3)';
+      [[-6, -4, 7, 5.5], [7, 3, 5.5, 4.5], [-2, 9, 4, 3], [9, -10, 3.5, 3], [-12, 5, 3, 2.5]].forEach(([dx, dy, rx, ry]) => {
+        g.beginPath();
+        g.ellipse(mx + dx, my + dy, rx, ry, 0.4, 0, TAU);
+        g.fill();
+      });
+      g.fillStyle = 'rgba(90,110,150,0.12)';
+      g.beginPath();
+      g.arc(mx - 4, my - 5, mr, 0, TAU);
+      g.arc(mx + 3, my - 2, mr * 0.94, 0, TAU);
+      g.fill('evenodd');
+      g.restore();
+    } else {
+      const low = T.period === 'evening';
+      const sy = low ? groundY - 92 : T.period === 'morning' ? Math.round(H * 0.24) : Math.round(H * 0.14);
+      const sr = low ? 38 : T.period === 'morning' ? 30 : 34;
+      const halo = g.createRadialGradient(mx, sy, sr * 0.4, mx, sy, sr * 6.5);
+      halo.addColorStop(0, low ? 'rgba(255,214,140,0.62)' : 'rgba(255,240,170,0.62)');
+      halo.addColorStop(0.35, low ? 'rgba(255,170,100,0.25)' : 'rgba(255,238,170,0.25)');
+      halo.addColorStop(1, 'rgba(255,236,160,0)');
+      g.fillStyle = halo;
+      g.beginPath();
+      g.arc(mx, sy, sr * 6.5, 0, TAU);
+      g.fill();
+      g.save();
+      g.translate(mx, sy);
+      g.strokeStyle = low ? 'rgba(255,206,120,0.5)' : 'rgba(255,228,130,0.55)';
+      g.lineWidth = 3;
+      g.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        const l1 = sr * 1.35, l2 = sr * (i % 2 ? 1.75 : 2.05);
+        g.beginPath();
+        g.moveTo(Math.cos(a) * l1, Math.sin(a) * l1);
+        g.lineTo(Math.cos(a) * l2, Math.sin(a) * l2);
+        g.stroke();
+      }
+      g.restore();
+      const disc = g.createRadialGradient(mx - sr * 0.3, sy - sr * 0.3, sr * 0.1, mx, sy, sr);
+      disc.addColorStop(0, T.sunCol[0]);
+      disc.addColorStop(0.55, T.sunCol[1]);
+      disc.addColorStop(1, T.sunCol[2]);
+      g.fillStyle = disc;
+      g.beginPath();
+      g.arc(mx, sy, sr, 0, TAU);
+      g.fill();
+    }
 
     // ---------- 3. Звёзды ----------
-    for (let i = 0; i < 340; i++) {
+    for (let i = 0; i < T.starCount; i++) {
       const x = R(-M, W + M);
       const y = R(-M, groundY * 0.97);
       const r = R(0.35, 1.5) * (rng() < 0.08 ? 1.7 : 1);
@@ -1327,7 +1448,7 @@
         g.stroke();
       }
     }
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < T.twinkleCount; i++) {
       twinkles.push({ x: R(-M, W + M), y: R(0, groundY * 0.85), r: R(0.8, 1.9), ph: R(0, TAU), sp: R(1.2, 4) });
     }
 
@@ -1337,13 +1458,13 @@
       const w = R(18, 50);
       const h = R(26, 96);
       const b = g.createLinearGradient(0, groundY - h, 0, groundY);
-      b.addColorStop(0, 'rgba(22,52,94,0.72)');
-      b.addColorStop(1, 'rgba(14,34,64,0.85)');
+      b.addColorStop(0, T.farCity[0]);
+      b.addColorStop(1, T.farCity[1]);
       g.fillStyle = b;
       g.fillRect(fx, groundY - h - 6, w, h + 10);
       for (let wy = groundY - h + 2; wy < groundY - 8; wy += 9) {
         for (let wx = fx + 3; wx < fx + w - 3; wx += 7) {
-          if (rng() < 0.16) {
+          if (rng() < T.farWinLit) {
             g.fillStyle = 'rgba(255,208,130,0.4)';
             g.fillRect(wx, wy, 2.4, 3.4);
           }
@@ -1354,33 +1475,86 @@
 
     // ---------- 5. Земля (снег) ----------
     const snow = g.createLinearGradient(0, groundY, 0, H + M);
-    snow.addColorStop(0, '#dceaf7');
-    snow.addColorStop(0.22, '#c6d9ed');
-    snow.addColorStop(0.62, '#a0bad8');
-    snow.addColorStop(1, '#7c99bd');
+    snow.addColorStop(0, T.ground[0]);
+    snow.addColorStop(0.22, T.ground[1]);
+    snow.addColorStop(0.62, T.ground[2]);
+    snow.addColorStop(1, T.ground[3]);
     g.fillStyle = snow;
     g.fillRect(-M, groundY, W + M * 2, H - groundY + M * 2);
-    g.fillStyle = 'rgba(240,248,255,0.6)';
+    g.fillStyle = T.groundTop;
     g.fillRect(-M, groundY, W + M * 2, 1.6);
 
-    // дальние сугробы
-    const drifts = [
-      [W * 0.06, groundY + 46, W * 0.2, 96, 16, 'rgba(255,255,255,0.22)'],
-      [W * 0.36, groundY + 66, W * 0.22, 110, 18, 'rgba(118,148,190,0.22)'],
-      [W * 0.66, groundY + 40, W * 0.2, 100, 14, 'rgba(255,255,255,0.18)'],
-      [W * 0.88, groundY + 78, W * 0.16, 90, 16, 'rgba(110,140,180,0.24)'],
-      [W * 0.2, groundY + 100, W * 0.26, 120, 20, 'rgba(110,140,180,0.2)'],
-    ];
-    drifts.forEach(([x, y, rx, ry, rot, col]) => {
-      g.fillStyle = col;
-      g.beginPath();
-      g.ellipse(x, y, rx, ry, rot * 0.01, 0, TAU);
-      g.fill();
-    });
-    // искорки на снегу
-    for (let i = 0; i < 90; i++) {
-      g.fillStyle = `rgba(255,255,255,${R(0.25, 0.8)})`;
-      g.fillRect(R(-M, W + M), R(groundY + 8, H - 30), R(0.8, 2), R(0.8, 2));
+    // детали земли: зимой — сугробы и искорки, весной/летом — цветы и трава, осенью — опавшие листья
+    if (T.season === 'winter') {
+      const drifts = [
+        [W * 0.06, groundY + 46, W * 0.2, 96, 16, 'rgba(255,255,255,0.22)'],
+        [W * 0.36, groundY + 66, W * 0.22, 110, 18, 'rgba(118,148,190,0.22)'],
+        [W * 0.66, groundY + 40, W * 0.2, 100, 14, 'rgba(255,255,255,0.18)'],
+        [W * 0.88, groundY + 78, W * 0.16, 90, 16, 'rgba(110,140,180,0.24)'],
+        [W * 0.2, groundY + 100, W * 0.26, 120, 20, 'rgba(110,140,180,0.2)'],
+      ];
+      drifts.forEach(([x, y, rx, ry, rot, col]) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.ellipse(x, y, rx, ry, rot * 0.01, 0, TAU);
+        g.fill();
+      });
+      for (let i = 0; i < 90; i++) {
+        g.fillStyle = `rgba(255,255,255,${R(0.25, 0.8)})`;
+        g.fillRect(R(-M, W + M), R(groundY + 8, H - 30), R(0.8, 2), R(0.8, 2));
+      }
+    } else if (T.season === 'autumn') {
+      const lcols = ['#d94c16', '#e8682f', '#e7b25a', '#c9431a', '#8c4a1f', '#f0b24a'];
+      for (let i = 0; i < 150; i++) {
+        const x = R(-M, W + M), y = R(groundY + 6, H - 6);
+        g.save();
+        g.translate(x, y);
+        g.rotate(R(0, Math.PI));
+        g.globalAlpha = R(0.45, 0.9);
+        g.fillStyle = lcols[(rng() * lcols.length) | 0];
+        g.beginPath();
+        g.ellipse(0, 0, R(2.4, 5), R(1.4, 2.6), 0, 0, TAU);
+        g.fill();
+        g.restore();
+      }
+      g.strokeStyle = 'rgba(120,85,40,0.5)';
+      g.lineWidth = 1.3;
+      for (let i = 0; i < 60; i++) {
+        const x = R(-M, W + M), y = R(groundY + 10, H - 8);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + R(-3, 3), y - R(4, 9));
+        g.stroke();
+      }
+    } else {
+      // трава и цветы (весна/лето)
+      const fcols = T.season === 'spring' ? ['#ffffff', '#ffe07a', '#ffc0d8', '#ff9ec4', '#fff3b0'] : ['#ffe066', '#ff8f6b', '#ffffff', '#ffb3d1', '#ffd23f'];
+      g.strokeStyle = T.season === 'spring' ? 'rgba(45,120,55,0.55)' : 'rgba(35,105,45,0.6)';
+      g.lineWidth = 1.4;
+      for (let i = 0; i < 130; i++) {
+        const x = R(-M, W + M), y = R(groundY + 8, H - 4);
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + R(-3, 3), y - R(4, 10));
+        g.stroke();
+      }
+      for (let i = 0; i < 110; i++) {
+        const x = R(-M, W + M), y = R(groundY + 8, H - 6);
+        g.fillStyle = fcols[(rng() * fcols.length) | 0];
+        g.beginPath();
+        g.arc(x, y, R(1.6, 3.2), 0, TAU);
+        g.fill();
+        g.fillStyle = 'rgba(255,210,90,0.85)';
+        g.beginPath();
+        g.arc(x, y, R(0.7, 1.3), 0, TAU);
+        g.fill();
+      }
+      g.fillStyle = 'rgba(255,255,255,0.12)';
+      for (let i = 0; i < 4; i++) {
+        g.beginPath();
+        g.ellipse(R(0, W), R(groundY + 30, groundY + 110), R(W * 0.12, W * 0.24), 16, 0, 0, TAU);
+        g.fill();
+      }
     }
 
     // ---------- 6. Ближний город (справа) ----------
@@ -1393,32 +1567,40 @@
       const h = tall ? R(165, 240) : R(48, 118) + grow * R(24, 112);
       const top = groundY - h;
       const b = g.createLinearGradient(cx, top, cx + w, groundY);
-      b.addColorStop(0, '#1a3054');
-      b.addColorStop(0.55, '#12233f');
-      b.addColorStop(1, '#0a1529');
+      b.addColorStop(0, T.cityWall[0]);
+      b.addColorStop(0.55, T.cityWall[1]);
+      b.addColorStop(1, T.cityWall[2]);
       g.fillStyle = b;
       g.fillRect(cx, top, w, h + 5);
       // блик по левой кромке
-      g.fillStyle = 'rgba(140,190,255,0.10)';
+      g.fillStyle = T.cityEdge;
       g.fillRect(cx, top, 2, h);
-      // снег на крыше
-      g.fillStyle = 'rgba(216,232,251,0.94)';
-      g.fillRect(cx - 1.5, top - 3, w + 3, 4);
-      g.fillStyle = 'rgba(160,190,225,0.8)';
-      g.fillRect(cx + R(4, 12), top + 1, R(6, 16), 2.2);
+      if (T.roofSnow) {
+        // снег на крыше (зимой)
+        g.fillStyle = 'rgba(216,232,251,0.94)';
+        g.fillRect(cx - 1.5, top - 3, w + 3, 4);
+        g.fillStyle = 'rgba(160,190,225,0.8)';
+        g.fillRect(cx + R(4, 12), top + 1, R(6, 16), 2.2);
+      } else {
+        // бортик крыши (весна/лето/осень)
+        g.fillStyle = 'rgba(255,255,255,0.28)';
+        g.fillRect(cx - 1.5, top - 2.5, w + 3, 2.5);
+        g.fillStyle = 'rgba(0,0,0,0.12)';
+        g.fillRect(cx, top, w, 2);
+      }
       // окна
       for (let wy = top + 10; wy < groundY - 12; wy += 11) {
         for (let wx = cx + 6; wx < cx + w - 7; wx += 8.5) {
           const rr = rng();
-          if (rr < 0.42) {
+          if (rr < T.winLit) {
             const ccol = rng() < 0.2 ? '#ffb350' : rng() < 0.3 ? '#ffe9a8' : '#ffd07a';
-            g.fillStyle = 'rgba(255,180,80,0.15)';
+            g.fillStyle = 'rgba(255,180,80,' + T.winGlow + ')';
             g.fillRect(wx - 2, wy - 2, 9, 10.5);
             g.fillStyle = ccol;
             g.fillRect(wx, wy, 5, 6.5);
-            if (rng() < 0.06 && flickers.length < 16) flickers.push({ x: wx, y: wy });
-          } else if (rr < 0.5) {
-            g.fillStyle = 'rgba(96,128,168,0.28)';
+            if (T.skyFx && rng() < 0.06 && flickers.length < 16) flickers.push({ x: wx, y: wy });
+          } else if (rr < T.winLit + 0.14) {
+            g.fillStyle = T.unlitWin;
             g.fillRect(wx, wy, 5, 6.5);
           }
         }
@@ -1432,14 +1614,16 @@
         g.moveTo(ax, top - 2);
         g.lineTo(ax, top - 20);
         g.stroke();
-        g.fillStyle = 'rgba(216,232,251,0.9)';
-        g.fillRect(cx + w * 0.22, top - 5, w * 0.2, 3);
+        if (T.roofSnow) {
+          g.fillStyle = 'rgba(216,232,251,0.9)';
+          g.fillRect(cx + w * 0.22, top - 5, w * 0.2, 3);
+        }
         beacons.push({ x: ax, y: top - 21, ph: rng() * TAU });
       } else if (rng() < 0.35) {
         const tx = cx + R(8, w - 18);
-        g.fillStyle = '#1c2f50';
+        g.fillStyle = T.cityWall[1];
         g.fillRect(tx, top - 11, 12, 9);
-        g.fillStyle = 'rgba(216,232,251,0.9)';
+        g.fillStyle = T.roofSnow ? 'rgba(216,232,251,0.9)' : 'rgba(255,255,255,0.3)';
         g.fillRect(tx - 1, top - 13, 14, 3);
       }
       // тень у основания
@@ -1464,16 +1648,26 @@
         g.lineTo(x + w, cy);
         g.lineTo(x - w, cy);
         g.closePath();
-        g.fillStyle = lin(g, 0, cy - th, 0, cy, [[0, '#245861'], [1, '#11353e']]);
+        g.fillStyle = lin(g, 0, cy - th, 0, cy, [[0, T.pine[0]], [1, T.pine[1]]]);
         g.fill();
-        // снежная шапка яруса
-        g.beginPath();
-        g.moveTo(x, cy - th + 1);
-        g.lineTo(x + w * 0.58, cy - th * 0.22);
-        g.quadraticCurveTo(x, cy - th * 0.44, x - w * 0.58, cy - th * 0.22);
-        g.closePath();
-        g.fillStyle = 'rgba(234,244,254,0.94)';
-        g.fill();
+        if (T.pineSnow) {
+          // снежная шапка яруса (зимой)
+          g.beginPath();
+          g.moveTo(x, cy - th + 1);
+          g.lineTo(x + w * 0.58, cy - th * 0.22);
+          g.quadraticCurveTo(x, cy - th * 0.44, x - w * 0.58, cy - th * 0.22);
+          g.closePath();
+          g.fillStyle = 'rgba(234,244,254,0.94)';
+          g.fill();
+        } else {
+          // светлая кромка хвои
+          g.strokeStyle = 'rgba(255,255,255,0.16)';
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(x, cy - th + 2);
+          g.lineTo(x + w * 0.5, cy - th * 0.25);
+          g.stroke();
+        }
       }
       g.fillStyle = 'rgba(10,20,44,0.22)';
       g.beginPath();
@@ -1481,20 +1675,36 @@
       g.fill();
     }
 
-    function drawWindow(wx, wy, ww, wh) {
-      const gl = g.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, 46);
-      gl.addColorStop(0, 'rgba(255,196,110,0.4)');
-      gl.addColorStop(0.5, 'rgba(255,170,80,0.12)');
-      gl.addColorStop(1, 'rgba(255,160,70,0)');
-      g.fillStyle = gl;
-      g.beginPath();
-      g.arc(wx + ww / 2, wy + wh / 2, 46, 0, TAU);
-      g.fill();
-      g.fillStyle = '#1c2233';
+    function drawWindow(wx, wy, ww, wh, lit) {
+      if (lit) {
+        const gl = g.createRadialGradient(wx + ww / 2, wy + wh / 2, 1, wx + ww / 2, wy + wh / 2, 46);
+        gl.addColorStop(0, 'rgba(255,196,110,0.4)');
+        gl.addColorStop(0.5, 'rgba(255,170,80,0.12)');
+        gl.addColorStop(1, 'rgba(255,160,70,0)');
+        g.fillStyle = gl;
+        g.beginPath();
+        g.arc(wx + ww / 2, wy + wh / 2, 46, 0, TAU);
+        g.fill();
+      }
+      const fcol = T.night ? '#1c2233' : '#5a4030';
+      g.fillStyle = fcol;
       g.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-      g.fillStyle = lin(g, 0, wy, 0, wy + wh, [[0, '#fff0b8'], [1, '#ffb24d']]);
+      if (lit) {
+        g.fillStyle = lin(g, 0, wy, 0, wy + wh, [[0, '#fff0b8'], [1, '#ffb24d']]);
+      } else {
+        g.fillStyle = lin(g, 0, wy, 0, wy + wh, [[0, '#d8eefc'], [1, '#8fbde6']]);
+      }
       g.fillRect(wx, wy, ww, wh);
-      g.strokeStyle = '#1c2233';
+      if (!lit) {
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        g.beginPath();
+        g.moveTo(wx, wy);
+        g.lineTo(wx + ww * 0.6, wy);
+        g.lineTo(wx, wy + wh * 0.7);
+        g.closePath();
+        g.fill();
+      }
+      g.strokeStyle = fcol;
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(wx + ww / 2, wy);
@@ -1502,14 +1712,14 @@
       g.moveTo(wx, wy + wh / 2);
       g.lineTo(wx + ww, wy + wh / 2);
       g.stroke();
-      g.fillStyle = 'rgba(244,249,255,0.95)';
+      g.fillStyle = T.houseWinLit ? 'rgba(244,249,255,0.95)' : 'rgba(235,225,210,0.9)';
       g.fillRect(wx - 3, wy + wh + 2, ww + 6, 2.6);
     }
 
     function drawHouse(x, w, h) {
       const baseY = groundY + 4;
       // стена
-      g.fillStyle = lin(g, 0, baseY - h, 0, baseY, [[0, '#434a60'], [1, '#272c3c']]);
+      g.fillStyle = lin(g, 0, baseY - h, 0, baseY, [[0, T.houseWall[0]], [1, T.houseWall[1]]]);
       g.fillRect(x, baseY - h, w, h);
       g.strokeStyle = 'rgba(0,0,0,0.18)';
       g.lineWidth = 1;
@@ -1526,47 +1736,76 @@
       g.lineTo(x + w / 2, baseY - h - rh);
       g.lineTo(x + w + 9, baseY - h);
       g.closePath();
-      g.fillStyle = lin(g, 0, baseY - h - rh, 0, baseY - h, [[0, '#2e3548'], [1, '#1a1f2c']]);
+      g.fillStyle = lin(g, 0, baseY - h - rh, 0, baseY - h, [[0, T.houseRoof[0]], [1, T.houseRoof[1]]]);
       g.fill();
-      // снежный покров крыши
-      g.strokeStyle = '#eff6fe';
-      g.lineWidth = 5.5;
-      g.lineJoin = 'round';
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(x - 7, baseY - h - 1.5);
-      g.lineTo(x + w / 2, baseY - h - rh - 1.5);
-      g.lineTo(x + w + 7, baseY - h - 1.5);
-      g.stroke();
-      g.strokeStyle = 'rgba(165,194,228,0.9)';
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.moveTo(x - 7, baseY - h + 2.2);
-      g.lineTo(x + w / 2, baseY - h - rh + 2.2);
-      g.lineTo(x + w + 7, baseY - h + 2.2);
-      g.stroke();
+      if (T.roofSnow) {
+        // снежный покров крыши (зимой)
+        g.strokeStyle = '#eff6fe';
+        g.lineWidth = 5.5;
+        g.lineJoin = 'round';
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(x - 7, baseY - h - 1.5);
+        g.lineTo(x + w / 2, baseY - h - rh - 1.5);
+        g.lineTo(x + w + 7, baseY - h - 1.5);
+        g.stroke();
+        g.strokeStyle = 'rgba(165,194,228,0.9)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x - 7, baseY - h + 2.2);
+        g.lineTo(x + w / 2, baseY - h - rh + 2.2);
+        g.lineTo(x + w + 7, baseY - h + 2.2);
+        g.stroke();
+      } else {
+        // черепица / светлая кромка крыши
+        g.strokeStyle = 'rgba(255,255,255,0.22)';
+        g.lineWidth = 2;
+        g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(x - 7, baseY - h - 1.5);
+        g.lineTo(x + w / 2, baseY - h - rh - 1.5);
+        g.lineTo(x + w + 7, baseY - h - 1.5);
+        g.stroke();
+      }
       // труба
       const chx = x + w * 0.72;
       const chy = baseY - h - rh * 0.48;
-      g.fillStyle = '#2c3142';
+      g.fillStyle = T.night ? '#2c3142' : '#7a5238';
       g.fillRect(chx, chy - 12, 9, 20);
-      g.fillStyle = '#eef5fd';
+      g.fillStyle = T.roofSnow ? '#eef5fd' : 'rgba(255,255,255,0.35)';
       g.fillRect(chx - 1.5, chy - 14, 12, 3.5);
       // окна и дверь
-      drawWindow(x + w * 0.14, baseY - h * 0.64, 15, 17);
-      drawWindow(x + w * 0.56, baseY - h * 0.64, 15, 17);
-      g.fillStyle = '#2a1e18';
+      drawWindow(x + w * 0.14, baseY - h * 0.64, 15, 17, T.houseWinLit);
+      drawWindow(x + w * 0.56, baseY - h * 0.64, 15, 17, T.houseWinLit);
+      g.fillStyle = T.door;
       g.fillRect(x + w * 0.36, baseY - h * 0.52, 13, h * 0.52);
-      g.fillStyle = 'rgba(255,180,90,0.5)';
+      g.fillStyle = T.houseWinLit ? 'rgba(255,180,90,0.5)' : 'rgba(255,235,200,0.35)';
       g.fillRect(x + w * 0.36, baseY - h * 0.52, 13, 1.6);
-      // сугроб у стены
-      g.fillStyle = 'rgba(238,246,255,0.95)';
-      g.beginPath();
-      g.ellipse(x + w * 0.3, baseY + 2, w * 0.26, 6, 0, Math.PI, TAU);
-      g.fill();
-      g.beginPath();
-      g.ellipse(x + w * 0.86, baseY + 2, w * 0.2, 5, 0, Math.PI, TAU);
-      g.fill();
+      if (T.season === 'winter') {
+        // сугроб у стены (зимой)
+        g.fillStyle = 'rgba(238,246,255,0.95)';
+        g.beginPath();
+        g.ellipse(x + w * 0.3, baseY + 2, w * 0.26, 6, 0, Math.PI, TAU);
+        g.fill();
+        g.beginPath();
+        g.ellipse(x + w * 0.86, baseY + 2, w * 0.2, 5, 0, Math.PI, TAU);
+        g.fill();
+      } else {
+        // кустик-цветы у стены
+        const bcol = T.season === 'autumn' ? '#b5652b' : '#3f8f4a';
+        const fcol2 = T.season === 'autumn' ? '#e7b25a' : (T.season === 'spring' ? '#ffc0d8' : '#ffe066');
+        g.fillStyle = bcol;
+        g.beginPath();
+        g.ellipse(x + w * 0.26, baseY - 2, w * 0.14, 6, 0, 0, TAU);
+        g.ellipse(x + w * 0.86, baseY - 1, w * 0.11, 5, 0, 0, TAU);
+        g.fill();
+        g.fillStyle = fcol2;
+        for (let k = 0; k < 5; k++) {
+          g.beginPath();
+          g.arc(x + w * (0.16 + k * 0.07), baseY - 6 - (k % 2) * 2, 2, 0, TAU);
+          g.fill();
+        }
+      }
       // тень
       g.fillStyle = 'rgba(10,20,44,0.2)';
       g.beginPath();
@@ -1584,18 +1823,45 @@
     drawPine(384, groundY + 6, 50);
     drawPine(414, groundY + 7, 70);
 
+    // лиственные деревья (весной — в цвету, летом — зелёные, осенью — рыжие)
+    T.trees.forEach((tr) => {
+      const tx = tr.x, tby = groundY + tr.base + 2, th = tr.h;
+      g.fillStyle = T.night ? '#2a241f' : '#6b4a2f';
+      g.fillRect(tx - th * 0.04, tby - th * 0.4, th * 0.08, th * 0.4);
+      const cyy = tby - th * 0.62, rr = th * 0.34;
+      g.fillStyle = tr.crown;
+      g.beginPath();
+      g.arc(tx - rr * 0.42, cyy + rr * 0.18, rr * 0.72, 0, TAU);
+      g.arc(tx + rr * 0.42, cyy + rr * 0.15, rr * 0.74, 0, TAU);
+      g.arc(tx, cyy - rr * 0.25, rr * 0.8, 0, TAU);
+      g.fill();
+      g.fillStyle = tr.dots;
+      for (let k = 0; k < 16; k++) {
+        const a = k * 2.4, rad = rr * (0.22 + 0.55 * (((k * 37) % 100) / 100));
+        g.beginPath();
+        g.arc(tx + Math.cos(a) * rad * 1.2, cyy + Math.sin(a) * rad * 0.85 - rr * 0.15, rr * 0.11 + 0.8, 0, TAU);
+        g.fill();
+      }
+      g.fillStyle = T.night ? 'rgba(8,16,36,0.22)' : 'rgba(20,50,25,0.18)';
+      g.beginPath();
+      g.ellipse(tx, tby + 3, rr * 0.9, 4.5, 0, 0, TAU);
+      g.fill();
+    });
+
     // маленький заборчик
-    g.strokeStyle = '#39425a';
+    g.strokeStyle = T.fence;
     g.lineWidth = 2.4;
     for (let px = 356; px <= 420; px += 11) {
       g.beginPath();
       g.moveTo(px, groundY + 2);
       g.lineTo(px, groundY - 8);
       g.stroke();
-      g.fillStyle = 'rgba(238,246,255,0.95)';
-      g.beginPath();
-      g.arc(px, groundY - 9, 2.6, 0, TAU);
-      g.fill();
+      if (T.roofSnow) {
+        g.fillStyle = 'rgba(238,246,255,0.95)';
+        g.beginPath();
+        g.arc(px, groundY - 9, 2.6, 0, TAU);
+        g.fill();
+      }
     }
     g.beginPath();
     g.moveTo(352, groundY - 3);
@@ -1627,11 +1893,11 @@
     for (let i = 1; i < bank.length; i++) g.lineTo(bank[i][0], bank[i][1]);
     g.lineTo(W + M, H + M);
     g.closePath();
-    g.fillStyle = lin(g, 0, H - 46, 0, H + 10, [[0, '#9db8d8'], [0.45, '#7f9bbe'], [1, '#6480a6']]);
+    g.fillStyle = lin(g, 0, H - 46, 0, H + 10, [[0, T.bank[0]], [0.45, T.bank[1]], [1, T.bank[2]]]);
     g.fill();
     // подсвеченная кромка сугроба
     traceBankTop();
-    g.strokeStyle = 'rgba(240,248,255,0.92)';
+    g.strokeStyle = T.bankEdge;
     g.lineWidth = 3;
     g.stroke();
 
@@ -1672,6 +1938,7 @@
       this.best = parseInt(storageGet(this.opts.bestScoreKey, '0'), 10) || 0;
 
       this.art = buildArt();
+      this.theme = getAviaTheme();   // сезон и время суток для фона боя
 
       // служебные поля
       this.W = 1280;
@@ -1872,7 +2139,7 @@
       this.canvas.height = ph;
 
       const res = clamp(Math.max(pw / W, 1), 1, 2.5);
-      this.bg = buildBackground(W, H, this.groundY, res);
+      this.bg = buildBackground(W, H, this.groundY, res, this.theme || getAviaTheme());
       this.initSnow();
 
       // удерживаем самолёт в новых границах
@@ -1889,7 +2156,8 @@
     initSnow() {
       const W = this.W;
       const H = this.H;
-      const n = Math.round(clamp((W * H) / 6800, 80, 230));
+      const th = this.theme || getAviaTheme();
+      const n = Math.max(20, Math.round(clamp((W * H) / 6800, 80, 230) * (th.partCount || 1)));
       this.snow = [];
       for (let i = 0; i < n; i++) {
         const z = Math.random();
@@ -1899,12 +2167,13 @@
           y: rand(-10, H),
           z: zz,
           r: lerp(0.7, 3.6, zz),
-          vy: lerp(24, 96, zz),
-          vx: -lerp(6, 34, zz),
+          vy: lerp(24, 96, zz) * (th.particles === 'snow' ? 1 : 0.62),
+          vx: -lerp(6, 34, zz) * (th.particles === 'snow' ? 1 : 1.5),
           ph: rand(0, TAU),
           sp: rand(0.5, 1.6),
           rot: rand(0, TAU),
           vr: rand(-1.6, 1.6),
+          col: th.partCols[(Math.random() * th.partCols.length) | 0],
         });
       }
     }
@@ -2322,6 +2591,7 @@
     }
 
     updateSkyFx(dt) {
+      if (this.theme && !this.theme.skyFx) return;   // звёзды, падающие звёзды и мерцание окон — только ночью и вечером
       const ss = this.ss;
       if (ss.life > 0) {
         ss.life -= dt;
@@ -3324,6 +3594,34 @@
     },
 
     drawSnow(ctx, near) {
+      const th = this.theme || getAviaTheme();
+      if (th.particles !== 'snow') {
+        // весной — лепестки, летом — зелёные листочки, осенью — осенние листья
+        for (const f of this.snow) {
+          const isNear = f.z >= 0.72;
+          if (isNear !== near) continue;
+          const leaf = th.particles !== 'petals';
+          ctx.save();
+          ctx.translate(f.x, f.y);
+          ctx.rotate(f.rot);
+          ctx.globalAlpha = near ? 0.55 + f.z * 0.4 : 0.25 + f.z * 0.3;
+          ctx.fillStyle = f.col || '#ffffff';
+          const pw = f.r * (leaf ? 1.9 : 1.5), ph = f.r * (leaf ? 0.95 : 0.75);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, pw, ph, 0, 0, TAU);
+          ctx.fill();
+          if (leaf) {
+            ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(-pw * 0.7, 0);
+            ctx.lineTo(pw * 0.7, 0);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        return;
+      }
       for (const f of this.snow) {
         const isNear = f.z >= 0.72;
         if (isNear !== near) continue;
