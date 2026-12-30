@@ -16,6 +16,10 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body class="locked">
+  <!-- «Зимний патруль»: игра (модуль js/aviation-game.js), запускается из экрана входа (секрет: > 36 пробелов в пароле) -->
+  <div id="aviaGame" class="avia-host" aria-hidden="true"></div>
+  <button type="button" class="avia-exit" id="aviaExit" hidden>✕ Выйти из игры</button>
+
   <div class="lock-screen" id="lockScreen" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
     <canvas class="lock-scene" id="lockScene" aria-hidden="true"></canvas>
     <div class="lock-card">
@@ -92,6 +96,7 @@
   <script src="js/data.js"></script>
   <script src="js/extra_data.js"></script>
   <script src="js/config.js"></script>
+  <script src="js/aviation-game.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

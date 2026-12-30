@@ -74,8 +74,21 @@ body.locked .lock-screen{display:flex}
   text-align:center;box-shadow:0 26px 70px rgba(70,45,20,.20);
   transition:opacity .45s ease, transform .45s ease;
 }
-/* окно входа плавно исчезает (клавиша Q или старт игры «Самолёт») и так же плавно возвращается */
+/* окно входа плавно исчезает (клавиша Q или старт игры «Зимний патруль») и так же плавно возвращается */
 .lock-card.lock-card-hidden{opacity:0;transform:translateY(10px) scale(.96);pointer-events:none}
+/* полноэкранный контейнер игры «Зимний патруль» (модуль js/aviation-game.js) — поверх окна входа на время боя */
+.avia-host{position:fixed;inset:0;z-index:250;display:none;background:#04091b}
+.avia-host.on{display:block}
+.avia-exit{
+  position:fixed;right:14px;bottom:14px;z-index:260;height:38px;padding:0 16px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.32);background:rgba(8,18,40,.72);color:#fff;
+  font:600 13px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.02em;cursor:pointer;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);-webkit-tap-highlight-color:transparent;
+  transition:background .15s,border-color .15s,transform .12s;
+}
+.avia-exit:hover{background:rgba(217,76,22,.92);border-color:rgba(217,76,22,.92)}
+.avia-exit:active{transform:scale(.96)}
+.avia-exit[hidden]{display:none !important}
 .lock-logo{display:block;width:min(262px,76%);height:auto;margin:0 auto 6px}
 .lock-card h1{font-family:var(--serif);font-size:24px;margin:18px 0 6px;color:var(--ink)}
 .lock-sub{margin:0 0 18px;font-size:14px;color:var(--ink-soft)}
