@@ -12,24 +12,39 @@
 
   var CART_KEY = "favoka_cart_v2";
   var ORDER_KEY = "favoka_last_order_v1";
-  // «крестики» удаления на карточках «Других формочек» (Экстра): работают только сегодня до 24:00
-  var BAN_KEY = "favoka_extra_banned_v1";
-  var BAN_DEADLINE = new Date(2026, 11, 31, 0, 0, 0).getTime();   // 31 декабря 2026, 00:00 по местному времени
+  // «бан» формочек (админ-режим, пароль администратора 587587): забаненные (можно восстановить) и удалённые навсегда
+  var BAN_KEY = "favoka_banned_v1";
+  var DEL_KEY = "favoka_deleted_v1";
+  var OLD_BAN_KEY = "favoka_extra_banned_v1";
+  var ADMIN_PASS = "587587";
   var RELAY_BASE = String(CFG.relayUrl || "https://favoka-orders-relay.netlify.app/api/orders").replace(/\/api\/orders\/?$/, "");
   var BAN_URL = RELAY_BASE + "/api/bans";
-  function loadBanned() {
+  function loadList(key) {
     try {
-      var a = JSON.parse(localStorage.getItem(BAN_KEY) || "[]");
+      var a = JSON.parse(localStorage.getItem(key) || "[]");
       return Array.isArray(a) ? a.filter(function (s) { return typeof s === "string"; }) : [];
     } catch (e) { return []; }
   }
-  function banActive() { return Date.now() < BAN_DEADLINE; }
-  function isBannedExtra(slug) { return state.bannedExtras.indexOf(slug) !== -1; }
+  function saveList(key, arr) { try { localStorage.setItem(key, JSON.stringify(arr)); } catch (e) {} }
+  function isHiddenSlug(slug) { return state.banned.indexOf(slug) !== -1 || state.deleted.indexOf(slug) !== -1; }
+  function uniqPush(arr, s) { if (arr.indexOf(s) === -1) arr.push(s); }
   var CAPTIONS = ["С мозаикой", "Пустая форма", "Размеры", "Вид сзади"];
   var CUSTOMER = CFG.customer || {};
   var DEFAULT_COMMENT = CUSTOMER.comment != null ? String(CUSTOMER.comment) : "";
   var FIXED_NAME = CUSTOMER.name != null ? String(CUSTOMER.name) : "";
   var FIXED_PHONE = CUSTOMER.phone != null ? String(CUSTOMER.phone) : "";
+
+  // красивый рукописный шрифт для надписи «Мозаика» на заставке входа (Marck Script, кириллица + латиница)
+  var INTRO_FONT = null;
+  try {
+    if (window.FontFace && document.fonts) {
+      var _ff1 = new FontFace("Marck Script", "url(fonts/marck-script-cyrillic.woff2)");
+      var _ff2 = new FontFace("Marck Script", "url(fonts/marck-script-latin.woff2)");
+      INTRO_FONT = Promise.all([_ff1.load(), _ff2.load()].map(function (p) {
+        return p.then(function (ff) { try { document.fonts.add(ff); } catch (e) {} return ff; }).catch(function () {});
+      }));
+    }
+  } catch (e) {}
 
   var state = {
     view: "catalog",
@@ -50,10 +65,20 @@
     extraMode: false,    // открыта страница «Другие формочки» (кнопка «Экстра» / «Прошлое»)
     prevHash: "#/",      // куда вернуться кнопкой «Прошлое»
     restoreScroll: null,
-    bannedExtras: loadBanned(),   // slug-и формочек Экстра, убранных крестиком (в бан)
-    bansChecked: false           // список банов уже запрашивали с relay в этой сессии
+    banned: loadList(BAN_KEY),    // slug-и в бане (скрыты, можно восстановить)
+    deleted: loadList(DEL_KEY),   // slug-и удалённые навсегда (скрыты, не показываются в списке «Бан»)
+    bansChecked: false,           // список банов уже запрашивали с relay в этой сессии
+    admin: false,                 // вошёл с паролем администратора (587587)
+    banMode: 0,                   // 0 — обычный, 1 — крестики вкл (везде), 2 — крестики выкл, 3 — страница «Бан»
+    banPrevHash: "#/"             // куда вернуться со страницы «Бан»
   };
   try { state.restoreScroll = Number(sessionStorage.getItem("favoka_cat_scroll") || "") || null; } catch (e) {}
+  // перенос старых локальных банов Экстра в общий список
+  try {
+    var _oldBan = JSON.parse(localStorage.getItem(OLD_BAN_KEY) || "[]");
+    if (Array.isArray(_oldBan)) _oldBan.forEach(function (s) { if (typeof s === "string") uniqPush(state.banned, s); });
+    localStorage.removeItem(OLD_BAN_KEY);
+  } catch (e) {}
 
   // ------------------------------------------------------------ utils
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -131,7 +156,7 @@
     var q = norm(state.query);
     var src = state.extraMode ? (EXTRA.products || []) : PRODUCTS;
     var list = src.filter(function (p) {
-      if (state.extraMode && isBannedExtra(p.slug)) return false;   // карточка в бане — не показываем
+      if (isHiddenSlug(p.slug)) return false;   // забанена или удалена навсегда — не показываем
       if (state.category !== "Все" && p.category !== state.category) return false;
       if (q && norm(p.name).indexOf(q) === -1) return false;
       return true;
@@ -203,47 +228,171 @@
     return n;
   }
 
-  // ------------------------------------------------------------ бан формочек Экстра (крестик на карточке)
+  // ------------------------------------------------------------ админ-режим «Бан»: крестики везде, список забаненных, восстановление
   function refreshCatalogKeepScroll() {
     if (state.view !== "catalog") return;
     var y = window.scrollY || 0;
     renderCatalog(state.extraMode);
     requestAnimationFrame(function () { window.scrollTo(0, y); });
   }
+  function refreshCurrentView() {
+    if (state.view === "ban") { renderBanPage(); return; }
+    if (state.view === "catalog") { refreshCatalogKeepScroll(); return; }
+    if (state.view === "product" && state.currentSlug) { renderProduct(state.currentSlug, true); }
+  }
+  // кнопка «Бан» в подвале (видна только администратору, после входа с паролем 587587)
+  // Цикл нажатий: 0 → 1 крестики вкл (везде) → 2 крестики выкл → 3 страница «Бан» → 0 обычный вид
+  function updateAdminBtn() {
+    var b = $("#adminBanBtn"); if (!b) return;
+    if (!state.admin) { b.hidden = true; return; }
+    b.hidden = false;
+    var m = state.banMode;
+    b.classList.toggle("bid-on", m === 1);
+    b.classList.toggle("bid-list", m === 3);
+    if (m === 1) b.textContent = "Бан: крестики вкл";
+    else if (m === 3) b.textContent = "Бан: список (" + state.banned.length + ")";
+    else b.textContent = "Бан: выкл";
+    b.title = "Админ-режим «Бан»: 1-е нажатие — крестики на всех карточках (и в каталоге, и в Экстре); 2-е — крестики скрыть; 3-е — открыть список забаненных (восстановить / удалить навсегда); ещё раз — выключить";
+    b.setAttribute("aria-label", "Админ-режим Бан. " + b.textContent + ". Нажмите, чтобы переключить");
+  }
+  function postBan(slug, action) {
+    try {
+      fetch(BAN_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: slug, action: action }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.ok) {
+            if (Array.isArray(d.banned)) { state.banned = d.banned.filter(function (s) { return BY_SLUG[s]; }); saveList(BAN_KEY, state.banned); }
+            if (Array.isArray(d.deleted)) { state.deleted = d.deleted.filter(function (s) { return BY_SLUG[s]; }); saveList(DEL_KEY, state.deleted); }
+            updateAdminBtn();
+          }
+        }).catch(function () {});
+    } catch (e) {}
+  }
   function loadBansFromRelay() {
     state.bansChecked = true;
     try {
       fetch(BAN_URL, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
-        if (!d || !Array.isArray(d.banned)) return;
-        var merged = d.banned.slice();
-        state.bannedExtras.forEach(function (s) { if (merged.indexOf(s) === -1) merged.push(s); });
-        var changed = merged.length !== state.bannedExtras.length;
-        state.bannedExtras = merged;
-        try { localStorage.setItem(BAN_KEY, JSON.stringify(merged)); } catch (e) {}
-        if (changed && state.extraMode && state.view === "catalog") refreshCatalogKeepScroll();
+        if (!d) return;
+        var changed = false;
+        if (Array.isArray(d.banned)) {
+          var mb = d.banned.filter(function (s) { return BY_SLUG[s]; });
+          state.banned.forEach(function (s) { if (mb.indexOf(s) === -1) mb.push(s); });
+          if (mb.length !== state.banned.length) changed = true;
+          state.banned = mb; saveList(BAN_KEY, mb);
+        }
+        if (Array.isArray(d.deleted)) {
+          var md = d.deleted.filter(function (s) { return BY_SLUG[s]; });
+          state.deleted.forEach(function (s) { if (md.indexOf(s) === -1) md.push(s); });
+          if (md.length !== state.deleted.length) changed = true;
+          state.deleted = md; saveList(DEL_KEY, md);
+        }
+        updateAdminBtn();
+        if (changed) refreshCurrentView();
       }).catch(function () {});
     } catch (e) {}
   }
-  // нажали крестик на карточке «Других формочек»: карточка уходит в бан (скрывается у всех посетителей)
-  function banExtra(slug) {
-    var p = BY_SLUG[slug];
-    if (!p || !p.extra) return;
-    if (!banActive()) { showToast("Удалять можно было только до 00:00 — время вышло"); refreshCatalogKeepScroll(); return; }
-    if (!isBannedExtra(slug)) state.bannedExtras.push(slug);
-    try { localStorage.setItem(BAN_KEY, JSON.stringify(state.bannedExtras)); } catch (e) {}
-    if (cartQtyOf(slug) > 0) setCartQty(slug, 0);   // и из корзины тоже убрать
-    showToast("Убрано из «Других формочек»: " + p.name + " (" + p.sku + ")");
-    try {
-      fetch(BAN_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: slug }) })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d && Array.isArray(d.banned)) {
-            state.bannedExtras = d.banned;
-            try { localStorage.setItem(BAN_KEY, JSON.stringify(d.banned)); } catch (e2) {}
-          }
-        }).catch(function () {});
-    } catch (e1) {}
+  // клик по крестику на карточке каталога (крестики видны только в админ-режиме «крестики вкл»)
+  function banProduct(slug) {
+    var p = BY_SLUG[slug]; if (!p) return;
+    if (!state.admin || state.banMode !== 1) return;
+    uniqPush(state.banned, slug);
+    state.deleted = state.deleted.filter(function (s) { return s !== slug; });
+    saveList(BAN_KEY, state.banned); saveList(DEL_KEY, state.deleted);
+    if (cartQtyOf(slug) > 0) setCartQty(slug, 0);   // и из корзины убрать
+    postBan(slug, "ban");
+    showToast("В бан: " + p.name + " (" + p.sku + ")");
+    updateAdminBtn();
     refreshCatalogKeepScroll();
+  }
+  function unbanProduct(slug) {
+    var p = BY_SLUG[slug];
+    state.banned = state.banned.filter(function (s) { return s !== slug; });
+    saveList(BAN_KEY, state.banned);
+    postBan(slug, "unban");
+    showToast("Восстановлено: " + (p ? p.name + " (" + p.sku + ")" : slug));
+    updateAdminBtn();
+    refreshCurrentView();
+  }
+  function deleteForever(slug) {
+    var p = BY_SLUG[slug];
+    state.banned = state.banned.filter(function (s) { return s !== slug; });
+    uniqPush(state.deleted, slug);
+    saveList(BAN_KEY, state.banned); saveList(DEL_KEY, state.deleted);
+    if (cartQtyOf(slug) > 0) setCartQty(slug, 0);
+    postBan(slug, "delete");
+    showToast("Удалено навсегда: " + (p ? p.name + " (" + p.sku + ")" : slug));
+    updateAdminBtn();
+    refreshCurrentView();
+  }
+  function onAdminBanClick() {
+    if (!state.admin) return;
+    var m = state.banMode;
+    if (m === 0) {                 // 1-е нажатие: крестики появляются везде
+      state.banMode = 1;
+      updateAdminBtn();
+      if (state.view === "ban") goToCatalogHash(state.banPrevHash);
+      else if (state.view === "catalog") refreshCatalogKeepScroll();
+      showToast("Крестики включены: нажмите × на карточке, чтобы отправить её в бан");
+    } else if (m === 1) {          // 2-е нажатие: крестики исчезают
+      state.banMode = 2;
+      updateAdminBtn();
+      if (state.view === "catalog") refreshCatalogKeepScroll();
+      showToast("Крестики скрыты");
+    } else if (m === 2) {          // 3-е нажатие: страница «Бан» со всеми забаненными
+      state.banMode = 3;
+      if (state.view === "catalog" || state.view === "product") {
+        state.banPrevHash = (location.hash && location.hash !== "#/ban") ? location.hash : (state.extraMode ? "#/extra" : "#/");
+      }
+      updateAdminBtn();
+      if (location.hash === "#/ban") renderBanPage(); else location.hash = "#/ban";
+    } else {                       // из списка «Бан»: выключить режим
+      state.banMode = 0;
+      updateAdminBtn();
+      goToCatalogHash(state.banPrevHash || "#/");
+      showToast("Бан-режим выключен");
+    }
+  }
+  function goToCatalogHash(h) {
+    h = (h && h !== "#/ban") ? h : "#/";
+    if (location.hash === h) router(); else location.hash = h;
+  }
+  function renderBanPage() {
+    if (!state.admin) { location.hash = "#/"; return; }
+    state.view = "ban";
+    state.banMode = 3;
+    state.extraMode = false;
+    document.body.setAttribute("data-view", "catalog");
+    document.body.setAttribute("data-extra", "0");
+    document.title = "Бан — забаненные формочки | Фавока";
+    var ids = state.banned.filter(function (s) { return BY_SLUG[s]; });
+    var cards = ids.map(function (s) {
+      var p = BY_SLUG[s];
+      return '<article class="banned-item" data-slug="' + p.slug + '">' +
+        '<div class="banned-img"><img src="' + p.imgs[0] + '" alt="' + esc(p.name) + '" loading="lazy" width="200" height="200"></div>' +
+        '<div class="banned-info">' +
+          '<div class="banned-name">' + esc(p.name) + '</div>' +
+          '<div class="banned-meta">Арт. ' + esc(p.sku) + ' · ' + sizeText(p) + ' · ' + (p.extra ? 'Экстра' : 'Каталог') + '</div>' +
+          '<div class="banned-actions">' +
+            '<button type="button" class="btn-ghost ban-restore" data-slug="' + p.slug + '">Восстановить</button>' +
+            '<button type="button" class="btn-ghost ban-delete" data-slug="' + p.slug + '">Удалить навсегда</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join("");
+    var app = $("#app");
+    app.innerHTML =
+      '<div class="cat-sticky" id="catSticky">' +
+        '<section class="cat-head"><div>' +
+          '<h1>Бан</h1>' +
+          '<p>Забаненные формочки скрыты из основного каталога и раздела «Другие формочки». Их можно восстановить или удалить навсегда. Кнопка «Бан» в подвале: 1 — крестики вкл, 2 — крестики выкл, 3 — этот список, ещё раз — выключить.</p>' +
+        '</div><span class="leaf-note">Забанено: ' + ids.length + '</span></section>' +
+      '</div>' +
+      '<div class="banned-list">' + (ids.length ? cards : '<div class="empty-state"><div class="big">✓</div><h3>Забаненных нет</h3><p>Нажмите «Бан» в подвале — на карточках появятся крестики ×, нажмите на крестик у ненужной формочки, и она попадёт сюда.</p></div>') + '</div>';
+    syncTopbarHeight();
+    updateExtraBtn();
+    updateAdminBtn();
+    $$(".ban-restore", app).forEach(function (b) { b.addEventListener("click", function () { unbanProduct(b.getAttribute("data-slug")); }); });
+    $$(".ban-delete", app).forEach(function (b) { b.addEventListener("click", function () { deleteForever(b.getAttribute("data-slug")); }); });
   }
 
   function cardCartBtn(p, inCart, extraClass) {
@@ -264,8 +413,8 @@
             '<img src="' + p.imgs[ci] + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[ci] + '" loading="lazy" decoding="async" width="420" height="420">' +
           '</a>' +
           '<span class="sku-chip">Арт. ' + esc(p.sku) + '</span>' +
-          ((state.extraMode && banActive() && !isBannedExtra(p.slug))
-            ? '<button class="card-ban" type="button" data-slug="' + p.slug + '" aria-label="Убрать из «Других формочек»: ' + esc(p.name) + '" title="Убрать из «Других формочек» (в бан)">×</button>'
+          ((state.admin && state.view === "catalog" && state.banMode === 1 && !isHiddenSlug(p.slug))
+            ? '<button class="card-ban" type="button" data-slug="' + p.slug + '" aria-label="Отправить в бан: ' + esc(p.name) + '" title="В бан (×) — скрыть формочку для всех">×</button>'
             : '') +
           cardCartBtn(p, inCart, 'card-cart-img') +   /* на телефоне — кружок в углу картинки */
         '</div>' +
@@ -340,7 +489,7 @@
     state.extraMode = wantExtra;
     document.body.setAttribute("data-view", "catalog");
     document.body.setAttribute("data-extra", wantExtra ? "1" : "0");
-    var src = wantExtra ? (EXTRA.products || []).filter(function (p) { return !isBannedExtra(p.slug); }) : PRODUCTS;
+    var src = (wantExtra ? (EXTRA.products || []) : PRODUCTS).filter(function (p) { return !isHiddenSlug(p.slug); });
     var cats = wantExtra ? (EXTRA.categories || []) : DATA.categories;
     document.title = wantExtra ? "Другие формочки — новогодние формочки для мозаики | Фавока"
                                : "Фавока — формочки из фанеры для мозаики и декора";
@@ -406,6 +555,7 @@
     });
 
     updateExtraBtn();
+    updateAdminBtn();
     if (wantExtra && !state.bansChecked) loadBansFromRelay();   // подтянуть общий список «забаненных» с relay
     if (modeChanged) {
       window.scrollTo(0, 0);
@@ -446,7 +596,7 @@
   function renderProduct(slug) {
     var p = BY_SLUG[slug];
     if (!p) { location.hash = "#/"; return; }
-    if (p.extra && isBannedExtra(slug)) { location.hash = "#/extra"; return; }   // убранная формочка — на страницу «Другие формочки»
+    if (isHiddenSlug(slug)) { location.hash = p.extra ? "#/extra" : "#/"; return; }   // забанена/удалена — обратно в каталог
     state.view = "product";
     document.body.setAttribute("data-view", "product");
     state.currentSlug = slug;
@@ -461,7 +611,7 @@
     var thumbs = p.imgs.map(function (src, i) {
       return '<button class="g-thumb' + (i === 0 ? " active" : "") + '" type="button" data-i="' + i + '" aria-label="' + CAPTIONS[i] + '"><img src="' + src + '" alt="" loading="lazy" width="200" height="200"></button>';
     }).join("");
-    var pool = p.extra ? (EXTRA.products || []).filter(function (x) { return !isBannedExtra(x.slug); }) : PRODUCTS;
+    var pool = (p.extra ? (EXTRA.products || []) : PRODUCTS).filter(function (x) { return !isHiddenSlug(x.slug); });
     var similar = pool.filter(function (x) { return x.category === p.category && x.slug !== p.slug; }).slice(0, 12);
     if (similar.length < 6) {
       pool.forEach(function (x) {
@@ -1031,6 +1181,12 @@
 
   function router() {
     var h = location.hash || "#/";
+    if (h !== "#/ban" && state.banMode === 3) { state.banMode = 0; updateAdminBtn(); }
+    if (h === "#/ban") {
+      if (!state.admin) { location.hash = "#/"; return; }
+      renderBanPage();
+      return;
+    }
     if (state.view === "catalog" && !state.restoreScroll) {
       window.__catScroll = window.scrollY || 0;
     }
@@ -1259,6 +1415,67 @@
       tiles.push({ x: x, y: y, col: PAL[(Math.random() * PAL.length) | 0], a: appear, b: vanish, rot: (Math.random() - 0.5) * 1.0, drift: 0.35 + Math.random() * 0.65, white: Math.random() < 0.07 });
     }
     var TOTAL = 1850, start = performance.now(), raf = 0, finished = false;
+
+    // ---------- надпись «Мозаика»: крупные буквы красивым рукописным шрифтом, внутри букв — мозаичные плитки
+    var wordCv = null, wordW = 0, wordH = 0, wordY = 0;
+    function buildWord(fontReady) {
+      wordCv = null;
+      try {
+        var fam = fontReady ? '"Marck Script", ' : '';
+        var fs = Math.max(56, Math.min(H * 0.26, W * 0.2, 190));
+        function fstr(size) { return '700 ' + size + 'px ' + fam + '"Segoe Script", "Georgia", cursive'; }
+        var mc0 = document.createElement("canvas").getContext("2d");
+        mc0.font = fstr(fs);
+        var tw = mc0.measureText("Мозаика").width;
+        var maxW = W * 0.84;
+        if (tw > maxW) { fs = fs * maxW / tw; }
+        var font = fstr(fs);
+        mc0.font = font; tw = Math.min(mc0.measureText("Мозаика").width, maxW);
+        var pad = Math.ceil(fs * 0.36) + 14;
+        wordW = Math.ceil(tw + pad * 2); wordH = Math.ceil(fs * 1.46 + pad * 2);
+        // маска букв
+        var mask = document.createElement("canvas"); mask.width = wordW; mask.height = wordH;
+        var mc = mask.getContext("2d");
+        mc.font = font; mc.textAlign = "center"; mc.textBaseline = "middle";
+        mc.fillStyle = "#fff"; mc.fillText("Мозаика", wordW / 2, wordH / 2 - fs * 0.05);
+        wordCv = document.createElement("canvas"); wordCv.width = wordW; wordCv.height = wordH;
+        var wc = wordCv.getContext("2d");
+        // тёмно-бирюзовая обводка с тенью
+        wc.save();
+        wc.font = font; wc.textAlign = "center"; wc.textBaseline = "middle";
+        wc.shadowColor = "rgba(40,25,10,.35)"; wc.shadowBlur = fs * 0.075; wc.shadowOffsetY = fs * 0.04;
+        wc.lineJoin = "round"; wc.lineWidth = Math.max(5, fs * 0.095); wc.strokeStyle = "#005a61";
+        wc.strokeText("Мозаика", wordW / 2, wordH / 2 - fs * 0.05);
+        wc.restore();
+        // мозаичная плиточная заливка (только внутри букв)
+        var pat = document.createElement("canvas"); pat.width = wordW; pat.height = wordH;
+        var pc = pat.getContext("2d");
+        var cs = Math.max(8, Math.round(fs * 0.1));
+        var gap = Math.max(1.5, cs * 0.13), sz = cs - gap;
+        var cols = ["#005a61", "#0a727a", "#16908f", "#0b6468", "#0e7f83", "#d94c16", "#e8682f", "#f08a4b", "#c9431a", "#e7b25a", "#7fa89a", "#a9c7bd", "#6b4a2f", "#8c6239", "#e6d2b4", "#d8c19c"];
+        for (var yy = 0; yy * cs < wordH; yy++) for (var xx = 0; xx * cs < wordW; xx++) {
+          var col = cols[((xx * 7 + yy * 13) % cols.length + cols.length) % cols.length];
+          var px0 = xx * cs + gap / 2 + ((xx + yy) % 2 ? cs * 0.05 : -cs * 0.03), py0 = yy * cs + gap / 2;
+          pc.fillStyle = col; rr(pc, px0, py0, sz, sz, sz * 0.16); pc.fill();
+          pc.fillStyle = "rgba(255,255,255,.26)"; rr(pc, px0 + sz * 0.12, py0 + sz * 0.1, sz * 0.34, sz * 0.16, sz * 0.06); pc.fill();
+        }
+        pc.globalCompositeOperation = "destination-in";
+        pc.drawImage(mask, 0, 0);
+        // тонкий светлый контур по краю букв
+        wc.save();
+        wc.font = font; wc.textAlign = "center"; wc.textBaseline = "middle";
+        wc.lineJoin = "round"; wc.lineWidth = Math.max(1.8, fs * 0.024); wc.strokeStyle = "rgba(255,255,255,.92)";
+        wc.strokeText("Мозаика", wordW / 2, wordH / 2 - fs * 0.05);
+        wc.restore();
+        // мозаичные плитки внутри букв — поверх обводки (чтобы буквы были цветной мозаикой)
+        wc.drawImage(pat, 0, 0);
+        wordY = Math.round((H - wordH) / 2);
+      } catch (e) { wordCv = null; }
+    }
+    buildWord(false);
+    if (INTRO_FONT && INTRO_FONT.then) {
+      INTRO_FONT.then(function () { try { if (!finished && document.fonts && document.fonts.check('700 100px "Marck Script"')) buildWord(true); } catch (e) {} });
+    }
     function easeOutBack(p) { var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); }
     function easeInCubic(p) { return p * p * p; }
     function rr(c2, x0, y0, w0, h0, rd) {
@@ -1334,6 +1551,32 @@
         ctx.drawImage(spr, -ds / 2, -ds / 2, ds, ds);
         ctx.restore();
       }
+      // надпись «Мозаика»: проявляется на собранной мозаике (0.34→0.60 с), затем вместе с плитками
+      // расходится «двумя половинами» (0.78→1.28 с) и исчезает
+      if (wordCv && t >= 0.34) {
+        var wa = Math.min(1, (t - 0.34) / 0.26);
+        wa = wa * wa * (3 - 2 * wa);
+        var oe = 0;
+        if (t > 0.78) { var pe = Math.min(1, (t - 0.78) / 0.50); oe = pe * pe * (3 - 2 * pe); }
+        var wal = wa * (1 - oe * oe);
+        if (wal > 0.004) {
+          var wsc = 1.10 - 0.10 * wa + 0.06 * oe;
+          ctx.save();
+          ctx.globalAlpha = wal;
+          ctx.translate(W / 2, wordY + wordH / 2);
+          ctx.scale(wsc, wsc);
+          var shift = oe * W * 0.36, hw = wordW / 2;
+          // левая половина слова уходит влево
+          ctx.save(); ctx.translate(-shift, -oe * H * 0.04); ctx.rotate(-0.06 * oe);
+          ctx.drawImage(wordCv, 0, 0, hw, wordH, -hw, -wordH / 2, hw, wordH);
+          ctx.restore();
+          // правая половина слова уходит вправо
+          ctx.save(); ctx.translate(shift, -oe * H * 0.04); ctx.rotate(0.06 * oe);
+          ctx.drawImage(wordCv, hw, 0, wordW - hw, wordH, 0, -wordH / 2, wordW - hw, wordH);
+          ctx.restore();
+          ctx.restore();
+        }
+      }
       if (t < TOTAL / 1000) raf = requestAnimationFrame(frame);
       else finish();
     }
@@ -1347,7 +1590,7 @@
   // Внизу слева — деревня (избы со светящимися окнами, ёлки/деревья, забор), внизу справа — город
   // (дома с окнами: вечером светится большинство окон, ночью — лишь часть, днём окна не горят).
   // Небо, земля и погода (снег / лепестки / зелень / листья) зависят и от сезона, и от времени суток.
-  var _lockSceneRaf = 0, _lockSceneResize = null;
+  var _lockSceneRaf = 0, _lockSceneResize = null, _lockSceneKeyDown = null, _lockSceneKeyUp = null, _lockStartGame = null;
   function getSeason(d) {
     var m = (d || new Date()).getMonth();
     if (m === 11 || m === 0 || m === 1) return "winter";
@@ -1365,6 +1608,9 @@
   function stopLockScene() {
     if (_lockSceneRaf) { cancelAnimationFrame(_lockSceneRaf); _lockSceneRaf = 0; }
     if (_lockSceneResize) { window.removeEventListener("resize", _lockSceneResize); _lockSceneResize = null; }
+    if (_lockSceneKeyDown) { window.removeEventListener("keydown", _lockSceneKeyDown); _lockSceneKeyDown = null; }
+    if (_lockSceneKeyUp) { window.removeEventListener("keyup", _lockSceneKeyUp); _lockSceneKeyUp = null; }
+    _lockStartGame = null;
   }
   function initLockScene() {
     var ls = $("#lockScreen"); if (!ls) return;
@@ -1380,6 +1626,8 @@
     var LIT_P = period === "evening" ? 0.62 : period === "night" ? 0.33 : period === "morning" ? 0.10 : 0.0;
     var reduce = false; try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
     var W = 0, H = 0, DPR = 1, gh = 100, gTop = 0, parts = [];
+    var stars = [], meteors = [], skyPlanes = [];
+    var nextMeteor = 0, nextSkyPlane = 0, mini = null, keys = {};
     var bg = document.createElement("canvas"), bgx = bg.getContext("2d");
     function rnd(a, b) { return a + Math.random() * (b - a); }
     function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -1671,16 +1919,7 @@
       var g = bgx.createLinearGradient(0, 0, 0, H);
       g.addColorStop(0, sky[0]); g.addColorStop(0.56, sky[1]); g.addColorStop(1, sky[2]);
       bgx.fillStyle = g; bgx.fillRect(0, 0, W, H);
-      // звёзды ночью и вечером
-      if (period === "night" || period === "evening") {
-        var ns = Math.round(W * H / (period === "night" ? 8000 : 26000));
-        for (var i = 0; i < ns; i++) {
-          var sx = Math.random() * W, sy = Math.random() * H * 0.72, sr = Math.random() * 1.35 + 0.35;
-          bgx.globalAlpha = (period === "night" ? 0.9 : 0.45) * (0.3 + Math.random() * 0.7);
-          bgx.fillStyle = "#fdfdff"; bgx.beginPath(); bgx.arc(sx, sy, sr, 0, 6.283); bgx.fill();
-        }
-        bgx.globalAlpha = 1;
-      }
+      // звёзды рисуются в анимации (медленно мерцают) — см. drawStars
       // луна / солнце
       if (period === "night") drawMoonBg(W * 0.83, Math.max(50, H * 0.15), 24);
       else if (period === "evening") drawSunBg(W * 0.24, gTop - 18, 30, "#ffb661");
@@ -1717,6 +1956,15 @@
 
     function build() {
       parts = [];
+      // звёзды (мерцают ночью и вечером), метеоры раз в ~20 с, самолёт раз в ~3 мин
+      stars = [];
+      if (period === "night" || period === "evening") {
+        var ns = Math.round(W * H / (period === "night" ? 7500 : 24000));
+        for (var si = 0; si < ns; si++) stars.push({ x: Math.random() * W, y: Math.random() * H * 0.72, r: Math.random() * 1.35 + 0.35, a: (period === "night" ? 0.95 : 0.5) * (0.35 + Math.random() * 0.65), ph: rnd(0, 6.28), sp: rnd(0.35, 0.95), big: Math.random() < 0.07 });
+      }
+      meteors = []; skyPlanes = []; mini = null; keys = {};
+      nextMeteor = rnd(4, 9);
+      nextSkyPlane = rnd(8, 16);
       var i, n;
       if (season === "winter") {
         n = Math.round(Math.min(120, Math.max(48, W * H / 14000)));
@@ -1783,9 +2031,249 @@
       c.restore();
     }
 
+    // ---------- звёзды медленно мерцают ночью и вечером
+    function drawStars(t) {
+      if (!stars.length) return;
+      for (var i = 0; i < stars.length; i++) {
+        var s = stars[i];
+        var tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
+        ctx.globalAlpha = s.a * tw;
+        ctx.fillStyle = "#fdfdff";
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+        if (s.big && tw > 0.55) {
+          ctx.globalAlpha = s.a * (tw - 0.45) * 0.9;
+          ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1;
+          var L = s.r * 4.5 * (tw - 0.3);
+          ctx.beginPath(); ctx.moveTo(s.x - L, s.y); ctx.lineTo(s.x + L, s.y); ctx.moveTo(s.x, s.y - L); ctx.lineTo(s.x, s.y + L); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    // ---------- падающие «камни с космоса» (метеоры): раз в ~20 секунд, ночью и вечером
+    function spawnMeteor() {
+      var fromLeft = Math.random() < 0.5;
+      var sx = fromLeft ? rnd(W * 0.08, W * 0.45) : rnd(W * 0.55, W * 0.92);
+      var sy = rnd(H * 0.02, H * 0.2);
+      var dir = fromLeft ? 1 : -1;
+      var sp = rnd(560, 820);
+      var ang = rnd(0.5, 0.9);
+      meteors.push({ x: sx, y: sy, vx: dir * sp * Math.cos(ang), vy: sp * Math.sin(ang), life: 0, max: rnd(0.75, 1.05), trail: [], hue: Math.random() < 0.5 ? "255,236,170" : "200,225,255" });
+    }
+    function updateMeteors(t, dt) {
+      if (!(period === "night" || period === "evening")) return;
+      nextMeteor -= dt;
+      if (nextMeteor <= 0) { spawnMeteor(); nextMeteor = rnd(17, 23); }
+      for (var i = meteors.length - 1; i >= 0; i--) {
+        var m = meteors[i];
+        m.life += dt;
+        if (m.life > m.max) { meteors.splice(i, 1); continue; }
+        m.x += m.vx * dt; m.y += m.vy * dt;
+        m.trail.push({ x: m.x, y: m.y });
+        if (m.trail.length > 22) m.trail.shift();
+      }
+    }
+    function drawMeteors() {
+      for (var i = 0; i < meteors.length; i++) {
+        var m = meteors[i], n = m.trail.length, k = 1 - m.life / m.max;
+        for (var j = 1; j < n; j++) {
+          var p0 = m.trail[j - 1], p1 = m.trail[j];
+          var f = j / n;
+          ctx.strokeStyle = "rgba(" + m.hue + "," + (0.55 * f * k) + ")";
+          ctx.lineWidth = Math.max(0.6, 3.6 * f);
+          ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+        }
+        var g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 16);
+        g.addColorStop(0, "rgba(255,255,255," + (0.95 * k) + ")"); g.addColorStop(0.3, "rgba(" + m.hue + "," + (0.85 * k) + ")"); g.addColorStop(1, "rgba(" + m.hue + ",0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x, m.y, 16, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255," + k + ")"; ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, 6.283); ctx.fill();
+      }
+    }
+    // ---------- самолёты: обычный рейс слева направо раз в ~3 минуты; по пробелу самолётом можно управлять
+    function drawSidePlane(c, x, y, sc, face, body, accent, lights) {
+      // вид сбоку: face = 1 — нос вправо, face = -1 — нос влево (враги)
+      c.save(); c.translate(x, y); c.scale(face * sc, sc);
+      c.strokeStyle = "rgba(255,255,255,.22)"; c.lineWidth = 3; c.lineCap = "round";
+      c.beginPath(); c.moveTo(-34, 1); c.lineTo(-92, 4); c.stroke();
+      c.fillStyle = body;
+      c.beginPath(); c.moveTo(-30, -2); c.quadraticCurveTo(-26, -9, -12, -9); c.lineTo(18, -8); c.quadraticCurveTo(32, -7, 38, 0); c.quadraticCurveTo(31, 7, 18, 7); c.lineTo(-14, 6); c.quadraticCurveTo(-28, 6, -30, -2); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(-30, -2); c.lineTo(-40, -18); c.lineTo(-31, -16); c.lineTo(-22, -4); c.closePath(); c.fill();
+      c.fillStyle = accent;
+      c.beginPath(); c.moveTo(2, 0); c.lineTo(-14, 16); c.lineTo(-4, 17); c.lineTo(12, 1); c.closePath(); c.fill();
+      c.fillStyle = "#8ec9f0"; c.beginPath(); c.ellipse(22, -4, 5, 3.2, -0.2, 0, 6.283); c.fill();
+      c.fillStyle = "rgba(40,60,90,.55)";
+      for (var i = 0; i < 4; i++) { c.beginPath(); c.arc(8 - i * 8, -3.5, 1.5, 0, 6.283); c.fill(); }
+      if (lights) { c.fillStyle = lights; c.beginPath(); c.arc(-2, 14, 3, 0, 6.283); c.fill(); }
+      c.restore();
+    }
+    function spawnSkyPlane() {
+      skyPlanes.push({ x: -70, y: rnd(Math.max(80, H * 0.13), Math.max(120, gTop - gh * 1.15)), vx: rnd(110, 150), vy: rnd(-5, 5), sc: rnd(0.85, 1.15), ph: rnd(0, 6.28) });
+    }
+    function updateSkyPlanes(t, dt) {
+      if (mini) return;
+      nextSkyPlane -= dt;
+      if (nextSkyPlane <= 0) { spawnSkyPlane(); nextSkyPlane = 180 + rnd(-8, 8); }
+      for (var i = skyPlanes.length - 1; i >= 0; i--) {
+        var p = skyPlanes[i];
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.x > W + 90) skyPlanes.splice(i, 1);
+      }
+    }
+    function drawSkyPlanes(t) {
+      for (var i = 0; i < skyPlanes.length; i++) {
+        var p = skyPlanes[i];
+        drawSidePlane(ctx, p.x, p.y, p.sc, 1, "#e9eef6", "#c3cede", Math.sin(t * 6 + p.ph) > 0.2 ? "#ff5a4a" : null);
+      }
+    }
+    // ---------- мини-игра «самолёт»: >36 пробелов в поле пароля — вылетает самолёт слева;
+    // стрелки — управление, пробел — стрелять (очередь), Esc — выйти
+    function startGame() {
+      skyPlanes = []; keys = {};
+      try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e0) {}
+      mini = { x: -42, y: Math.max(120, H * 0.38), lives: 3, inv: 1.3, fire: 0.15, nextEnemy: 1.4, score: 0, bullets: [], ebullets: [], enemies: [], booms: [], over: false, t: 0, entered: false };
+    }
+    function boom(x, y, col, size) { mini.booms.push({ x: x, y: y, r: 4, max: size || 34, life: 0, dur: 0.45, col: col || "255,196,90" }); }
+    function hitPlayer() {
+      var m = mini; m.lives--; m.inv = 1.6;
+      boom(m.x, m.y, "120,190,255", 30);
+      if (m.lives <= 0) { m.over = true; boom(m.x, m.y, "255,120,80", 56); }
+    }
+    function updateGame(t, dt) {
+      if (!mini) return;
+      var m = mini; m.t += dt;
+      if (!m.over) {
+        // стрелки: вверх/вниз — высота, влево/вправо — скорость (самолёт сам летит слева направо)
+        var vy = 0; if (keys.ArrowUp) vy -= 270; if (keys.ArrowDown) vy += 270;
+        var sp = m.entered ? 120 : 150; if (keys.ArrowRight) sp += 150; if (keys.ArrowLeft) sp -= 155;
+        m.y += vy * dt; m.x += sp * dt;
+        m.y = Math.max(H * 0.06, Math.min(gTop - gh * 0.45, m.y));
+        if (m.x > 0) m.entered = true;
+        if (m.x > W * 0.72) { m.x = -42; m.entered = false; }
+        m.inv -= dt;
+        // выстрелы вправо: с зажатым пробелом — очередью, без него — редкие автоматические
+        m.fire -= dt;
+        if (m.fire <= 0) {
+          var rapid = !!(keys.Space || keys[" "] || keys.Enter);
+          m.fire = rapid ? 0.13 : 0.55;
+          if (m.x > -30) m.bullets.push({ x: m.x + 34, y: m.y - 3, vx: 640 });
+        }
+        // враги вылетают справа и летят навстречу (когда самолёт уже влетел слева)
+        if (m.entered) m.nextEnemy -= dt;
+        if (m.nextEnemy <= 0 && m.entered) {
+          m.nextEnemy = Math.max(0.8, 2.1 - m.score * 0.05) + rnd(0, 0.7);
+          m.enemies.push({ x: W + 40, y: rnd(Math.max(70, H * 0.1), Math.max(110, gTop - gh * 0.5)), vx: -rnd(62, 105), vy: rnd(-18, 18), hp: Math.random() < 0.3 ? 2 : 1, fireCd: rnd(0.6, 1.7), ph: rnd(0, 6.28), sc: rnd(0.8, 1.0) });
+        }
+      }
+      // пули игрока
+      for (var i = m.bullets.length - 1; i >= 0; i--) {
+        var b = m.bullets[i]; b.x += b.vx * dt;
+        if (b.x > W + 20) { m.bullets.splice(i, 1); continue; }
+        for (var j = m.enemies.length - 1; j >= 0; j--) {
+          var e = m.enemies[j];
+          if (Math.abs(b.x - e.x) < 27 * e.sc && Math.abs(b.y - e.y) < 14 * e.sc) {
+            m.bullets.splice(i, 1); e.hp--;
+            if (e.hp <= 0) { boom(e.x, e.y, "255,160,70", 38); m.enemies.splice(j, 1); m.score++; }
+            else { boom(b.x, b.y, "255,225,150", 14); }
+            break;
+          }
+        }
+      }
+      // враги
+      for (var k = m.enemies.length - 1; k >= 0; k--) {
+        var en = m.enemies[k];
+        if (!m.over) {
+          en.x += en.vx * dt; en.y += (en.vy + Math.sin(t * 1.7 + en.ph) * 22) * dt;
+          en.y = Math.max(H * 0.07, Math.min(gTop - gh * 0.4, en.y));
+          en.fireCd -= dt;
+          if (en.fireCd <= 0 && en.x < W * 0.96 && en.x > m.x + 30) {
+            en.fireCd = rnd(1.1, 2.1);
+            var dx = m.x - en.x, dy = m.y - en.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+            m.ebullets.push({ x: en.x - 26, y: en.y, vx: dx / dl * 255, vy: dy / dl * 255 });
+          }
+        }
+        if (en.x < -60) m.enemies.splice(k, 1);
+      }
+      // пули врагов
+      for (var q = m.ebullets.length - 1; q >= 0; q--) {
+        var eb = m.ebullets[q]; eb.x += eb.vx * dt; eb.y += eb.vy * dt;
+        if (eb.x < -30 || eb.x > W + 30 || eb.y < -30 || eb.y > H + 30) { m.ebullets.splice(q, 1); continue; }
+        if (!m.over && m.inv <= 0 && Math.abs(eb.x - m.x) < 22 && Math.abs(eb.y - m.y) < 12) { m.ebullets.splice(q, 1); hitPlayer(); }
+      }
+      // столкновение с врагом
+      if (!m.over) for (var w = m.enemies.length - 1; w >= 0; w--) {
+        var en2 = m.enemies[w];
+        if (Math.abs(en2.x - m.x) < 30 && Math.abs(en2.y - m.y) < 16) {
+          boom(en2.x, en2.y, "255,140,70", 34); m.enemies.splice(w, 1);
+          if (m.inv <= 0) hitPlayer();
+        }
+      }
+      // взрывы
+      for (var z = m.booms.length - 1; z >= 0; z--) { var bo = m.booms[z]; bo.life += dt; bo.r = bo.max * Math.min(1, bo.life / bo.dur); if (bo.life >= bo.dur) m.booms.splice(z, 1); }
+    }
+    function drawGame(t) {
+      var m = mini; if (!m) return;
+      ctx.lineCap = "round";
+      for (var i = 0; i < m.bullets.length; i++) {
+        var b = m.bullets[i];
+        ctx.strokeStyle = "rgba(255,225,130,.95)"; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(b.x - 9, b.y); ctx.lineTo(b.x + 4, b.y); ctx.stroke();
+      }
+      for (var q = 0; q < m.ebullets.length; q++) {
+        var eb = m.ebullets[q];
+        ctx.fillStyle = "rgba(255,140,120,.35)"; ctx.beginPath(); ctx.arc(eb.x, eb.y, 6.5, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "#ff7d6e"; ctx.beginPath(); ctx.arc(eb.x, eb.y, 3, 0, 6.283); ctx.fill();
+      }
+      for (var k = 0; k < m.enemies.length; k++) drawSidePlane(ctx, m.enemies[k].x, m.enemies[k].y, m.enemies[k].sc, -1, "#7a2f3a", "#a8414f", "rgba(255,90,90,.9)");
+      for (var z = 0; z < m.booms.length; z++) {
+        var bo = m.booms[z], f = 1 - bo.life / bo.dur;
+        ctx.strokeStyle = "rgba(" + bo.col + "," + (0.9 * f) + ")"; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(bo.x, bo.y, bo.r, 0, 6.283); ctx.stroke();
+        ctx.fillStyle = "rgba(255,240,190," + (0.8 * f) + ")";
+        for (var s = 0; s < 6; s++) { var a = s * 1.05 + bo.life * 6; ctx.beginPath(); ctx.arc(bo.x + Math.cos(a) * bo.r * 0.85, bo.y + Math.sin(a) * bo.r * 0.85, 2 * f + 0.6, 0, 6.283); ctx.fill(); }
+      }
+      var blink = m.inv > 0 && !m.over && Math.floor(m.t * 12) % 2 === 0;
+      if (!blink && (!m.over || Math.floor(m.t * 8) % 2 === 0)) drawSidePlane(ctx, m.x, m.y, 1.05, 1, "#f4f7fb", "#0f8a8f", "#ffcf4a");
+      // HUD: самолётики-жизни и счёт
+      ctx.save();
+      ctx.textBaseline = "middle";
+      for (var hI = 0; hI < 3; hI++) {
+        ctx.globalAlpha = hI < m.lives ? 1 : 0.25;
+        drawSidePlane(ctx, 30 + hI * 40, 30, 0.55, 1, hI < m.lives ? "#f4f7fb" : "#8fa3b8", "#0f8a8f", null);
+      }
+      ctx.globalAlpha = 1;
+      ctx.font = '700 17px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.94)";
+      ctx.textAlign = "left"; ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 6;
+      ctx.fillText("Счёт: " + m.score, 156, 30);
+      if (m.over) {
+        ctx.textAlign = "center"; ctx.font = '700 34px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = "#ffffff"; ctx.fillText("Самолёт сбит!", W / 2, H * 0.36);
+        ctx.font = '600 17px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.92)";
+        ctx.fillText("Счёт: " + m.score + " · Пробел — сыграть ещё раз · Esc — выйти", W / 2, H * 0.36 + 36);
+      } else {
+        ctx.textAlign = "center"; ctx.font = '600 13px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = "rgba(255,255,255,.82)";
+        ctx.fillText("← → ↑ ↓ — управление самолётом · Пробел — стрелять · Esc — выйти из игры", W / 2, H - 14);
+      }
+      ctx.restore();
+    }
+
     function draw(t, dt) {
       ctx.clearRect(0, 0, W, H);
       ctx.drawImage(bg, 0, 0, W, H);   // небо, луна/солнце, деревня и город
+      // мерцающие звёзды, метеоры, самолёты
+      drawStars(t);
+      updateMeteors(t, dt);
+      drawMeteors();
+      if (mini) { updateGame(t, dt); }
+      else {
+        updateSkyPlanes(t, dt);
+        drawSkyPlanes(t);
+        // подсказка про игру
+        ctx.save(); ctx.font = '600 12.5px "Segoe UI", Arial, sans-serif'; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 6;
+        ctx.fillStyle = "rgba(255,255,255," + (0.42 + 0.18 * Math.sin(t * 1.5)) + ")";
+        ctx.fillText("Секрет: введите в поле пароля больше 36 пробелов — начнётся игра «Самолёт»", 16, 24);
+        ctx.restore();
+      }
       var i, p;
       for (i = 0; i < parts.length; i++) {
         p = parts[i];
@@ -1852,7 +2340,31 @@
           ctx.restore();
         }
       }
+      if (mini) drawGame(t);   // мини-игра «Самолёт» поверх всего
     }
+    _lockStartGame = startGame;
+    _lockSceneKeyDown = function (e) {
+      if (!document.body.classList.contains("locked")) return;
+      var k = e.key;
+      if (mini) {
+        if (k === "Escape") { e.preventDefault(); mini = null; keys = {}; return; }
+        if (k === " " || k === "Spacebar" || e.code === "Space") {
+          e.preventDefault();
+          if (mini.over) { startGame(); } else { keys.Space = true; }
+          return;
+        }
+        if (k === "ArrowUp" || k === "ArrowDown" || k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); keys[k] = true; return; }
+      }
+    };
+    _lockSceneKeyUp = function (e) {
+      var k = e.key;
+      if (k === " " || k === "Spacebar" || e.code === "Space") { keys.Space = false; keys[" "] = false; }
+      keys[k] = false;
+    };
+    window.addEventListener("keydown", _lockSceneKeyDown);
+    window.addEventListener("keyup", _lockSceneKeyUp);
+    // небольшой отладочный доступ к состоянию сцены (используется в автотестах, на вид не влияет)
+    try { window.__lockSceneState = function () { return { season: season, period: period, stars: stars.length, meteors: meteors.length, planes: skyPlanes.length, mini: mini ? { over: mini.over, score: mini.score, lives: mini.lives, enemies: mini.enemies.length, bullets: mini.bullets.length, ebullets: mini.ebullets.length, x: Math.round(mini.x), y: Math.round(mini.y), entered: mini.entered } : null }; }; } catch (e8) {}
     resize();
     _lockSceneResize = function () { resize(); if (reduce) draw(0, 0); };
     window.addEventListener("resize", _lockSceneResize);
@@ -1882,8 +2394,9 @@
   function isUnlocked() {
     return unlocked === true;
   }
-  function grantAccess() {
+  function grantAccess(isAdmin) {
     unlocked = true;
+    state.admin = !!isAdmin;
   }
   function lockSite() {
     unlocked = false;
@@ -1952,7 +2465,7 @@
       var banBtn = t.closest(".card-ban");
       if (banBtn) {
         e.preventDefault(); e.stopPropagation();
-        banExtra(banBtn.getAttribute("data-slug"));
+        banProduct(banBtn.getAttribute("data-slug"));
         return;
       }
       var cartBtn = t.closest(".card-cart");
@@ -2024,13 +2537,8 @@
     window.addEventListener("hashchange", router);
     router();
     loadBansFromRelay();
-    // в момент дедлайна (31 декабря 00:00) крестики должны исчезнуть сами
-    var msToDeadline = BAN_DEADLINE - Date.now();
-    if (msToDeadline > 0 && msToDeadline < 2147483000) {
-      setTimeout(function () {
-        if (state.extraMode && state.view === "catalog") refreshCatalogKeepScroll();
-      }, msToDeadline + 300);
-    }
+    var adminBtn = $("#adminBanBtn"); if (adminBtn) adminBtn.addEventListener("click", onAdminBanClick);
+    updateAdminBtn();
     var lockBtn = $("#lockSite"); if (lockBtn) lockBtn.addEventListener("click", lockSite);
   }
   function initLock() {
@@ -2047,7 +2555,7 @@
       if (v !== "" && ALLOWED_PASSWORDS.indexOf(v) !== -1) {
         if (_sayTimer) { clearTimeout(_sayTimer); _sayTimer = null; }   // отменить отложенную фразу, если она ещё не сказана
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e0) {}
-        grantAccess();
+        grantAccess(v === ADMIN_PASS);
         startApp(true);
       } else {
         if (err) err.hidden = false;
@@ -2060,7 +2568,15 @@
         sayWrongPassword(900);
       }
     });
-    input.addEventListener("input", function () { if (err) err.hidden = true; });
+    input.addEventListener("input", function () {
+      if (err) err.hidden = true;
+      // секрет: больше 36 пробелов в поле пароля — запускается мини-игра «Самолёт»
+      if (_lockStartGame && (input.value.match(/ /g) || []).length > 36) {
+        input.value = "";
+        if (err) err.hidden = true;
+        _lockStartGame();
+      }
+    });
   }
   function init() {
     if (isUnlocked()) startApp();

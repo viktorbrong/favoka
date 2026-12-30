@@ -56,18 +56,16 @@
   <footer class="footer">
     <div class="footer-inner">
       <div class="footer-brand">
-        <div class="footer-brand-top">
-          <img class="footer-logo" src="img/logo-white.svg" alt="Фавока — мозаика" width="190" height="135">
-          <span class="visit-counter" data-visit-counter title="Счётчик посещений сайта" aria-label="Счётчик посещений сайта">0</span>
-        </div>
-        <p>Формочки из берёзовой фанеры для мозаики из колотого камня, стекла и декора. Общая толщина ≈ 7&nbsp;мм.</p>
+        <img class="footer-logo" src="img/logo-white.svg" alt="Фавока — мозаика" width="190" height="135">
       </div>
       <div class="footer-info">
+        <p>Формочки из берёзовой фанеры для мозаики из колотого камня, стекла и декора. Общая толщина ≈ 7&nbsp;мм.</p>
         <p>Верхняя часть — ободок из фанеры ≈ 4&nbsp;мм. Дно — цельный лист фанеры ≈ 4&nbsp;мм. Вместе — около 7&nbsp;мм.</p>
         <p>Все размеры указаны в миллиметрах и взяты из исходных чертежей.</p>
         <div class="footer-copy-row">
-          <p class="footer-copy">© <span id="year"></span> Фавока</p>
+          <button type="button" class="footer-admin" id="adminBanBtn" hidden>Бан: выкл</button>
           <button type="button" class="footer-lock" id="lockSite">Заблокировать сайт</button>
+          <p class="footer-copy">© <span id="year"></span> Фавока</p>
           <span class="visit-counter" data-visit-counter title="Счётчик посещений сайта" aria-label="Счётчик посещений сайта">0</span>
         </div>
       </div>
@@ -89,6 +87,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <noscript><div style="padding:24px;text-align:center">Для работы каталога включите JavaScript.</div></noscript>
+  <link rel="preload" href="fonts/marck-script-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/marck-script-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script src="js/data.js"></script>
   <script src="js/extra_data.js"></script>
   <script src="js/config.js"></script>
