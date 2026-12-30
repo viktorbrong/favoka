@@ -31,6 +31,7 @@
     submittingOrder: false,
     currentSlug: null,
     galleryIdx: 0,
+    cardImg: 0,          // какое фото показывать на карточках каталога (0..3), меняется кнопкой «Фото»
     restoreScroll: null
   };
   try { state.restoreScroll = Number(sessionStorage.getItem("favoka_cat_scroll") || "") || null; } catch (e) {}
@@ -117,10 +118,11 @@
   }
 
   function cardHTML(p) {
+    var ci = state.cardImg || 0;
     return (
       '<a class="card" href="#/p/' + encodeURIComponent(p.slug) + '" data-slug="' + p.slug + '">' +
         '<div class="card-img">' +
-          '<img src="' + p.imgs[0] + '" alt="' + esc(p.name) + ' — фанерная формочка для мозаики" loading="lazy" decoding="async" width="420" height="420">' +
+          '<img src="' + p.imgs[ci] + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[ci] + '" loading="lazy" decoding="async" width="420" height="420">' +
           '<span class="sku-chip">Арт. ' + esc(p.sku) + '</span>' +
         '</div>' +
         '<div class="card-body">' +
@@ -129,6 +131,22 @@
         '</div>' +
       '</a>'
     );
+  }
+
+  // сменить фото на всех карточках каталога (1 — с мозаикой, 2 — пустая, 3 — размеры, 4 — вид сзади)
+  function applyCardImg() {
+    var ci = state.cardImg || 0;
+    $$("#grid .card").forEach(function (card) {
+      var p = BY_SLUG[card.getAttribute("data-slug")];
+      if (!p) return;
+      var img = card.querySelector(".card-img img");
+      if (img) { img.src = p.imgs[ci]; img.alt = p.name + " — " + CAPTIONS[ci]; }
+    });
+    var n = $("#viewNum"), c = $("#viewCap");
+    if (n) n.textContent = (ci + 1) + "/4";
+    if (c) c.textContent = CAPTIONS[ci];
+    var btn = $("#viewBtn");
+    if (btn) btn.setAttribute("aria-label", "Фото на карточках: " + CAPTIONS[ci] + ". Нажмите, чтобы сменить");
   }
 
   function renderCatalog() {
@@ -156,7 +174,13 @@
       '<div class="chips" role="tablist" aria-label="Категории">' + chips.join("") + '</div>' +
       '<div class="toolbar">' +
         '<div class="result-count" id="resultCount"></div>' +
-        '<label class="sort-wrap"><span>Сортировка:</span><select id="sortSelect" aria-label="Сортировка">' + sortOpts + '</select></label>' +
+        '<div class="toolbar-right">' +
+          '<button class="view-btn" id="viewBtn" type="button" aria-label="Фото на карточках: ' + CAPTIONS[state.cardImg || 0] + '. Нажмите, чтобы сменить">' +
+            '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10.2" r="1.6" fill="currentColor"/><path d="M4.5 17.2l4.6-4.1 3.5 3.1 2.6-2.3 4.3 3.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+            '<span>Фото: <b id="viewNum">' + ((state.cardImg || 0) + 1) + '/4</b><span class="vb-cap"> · <span id="viewCap">' + CAPTIONS[state.cardImg || 0] + '</span></span></span>' +
+          '</button>' +
+          '<label class="sort-wrap"><span>Сортировка:</span><select id="sortSelect" aria-label="Сортировка">' + sortOpts + '</select></label>' +
+        '</div>' +
       '</div>' +
       '<div class="grid" id="grid"></div>';
 
@@ -176,6 +200,10 @@
       state.sort = e.target.value;
       $("#grid").innerHTML = gridHTML();
       updateCount();
+    });
+    $("#viewBtn").addEventListener("click", function () {
+      state.cardImg = ((state.cardImg || 0) + 1) % 4;
+      applyCardImg();
     });
 
     if (state.restoreScroll != null) {

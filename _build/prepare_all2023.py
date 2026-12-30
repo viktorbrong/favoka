@@ -38,6 +38,41 @@ ITEMS = [
     ("fotoramka",      "path55",  0, [1],            "Фоторамка",       "Декор"),
 ]
 
+# ---- партия 2: новые рисунки на те же сюжеты (FV-100..FV-129) ----
+# (slug, path id, name, category); внешний контур = самый крупный по площади bbox, окна = все остальные подконтуры
+ITEMS_AUTO = [
+    ("filin",               "path392", "Филин",                 "Птицы"),
+    ("sovenok",             "path391", "Совёнок",               "Птицы"),
+    ("petukh",              "path445", "Петух",                 "Птицы"),
+    ("belka-s-orekhom",     "path438", "Белка с орехом",       "Звери"),
+    ("zaychik",             "path6",   "Зайчик",                "Звери"),
+    ("lisa",                "path20",  "Лисичка",               "Звери"),
+    ("lisonka",             "path8",   "Лисонька",              "Звери"),
+    ("zhirafik",            "path18",  "Жирафик",               "Звери"),
+    ("olen",                "path37",  "Олень",                 "Звери"),
+    ("los",                 "path36",  "Лось",                  "Звери"),
+    ("kozlik",              "path5",   "Козлик",                "Звери"),
+    ("poni",                "path72",  "Пони",                  "Звери"),
+    ("mishka",              "path19",  "Мишка",                 "Звери"),
+    ("myshonok",            "path33",  "Мышонок",               "Звери"),
+    ("yagnyonok",           "path52",  "Ягнёнок",               "Звери"),
+    ("tirannozavr",         "path49",  "Тираннозавр",           "Звери"),
+    ("koshka",              "path10",  "Кошечка",               "Кошки"),
+    ("kot-polosatik",       "path465", "Кот-полосатик",         "Кошки"),
+    ("cherepakha-morskaya", "path312", "Черепаха морская",     "Морские"),
+    ("kityonok",            "path9",   "Китёнок",               "Морские"),
+    ("rybka",               "path7",   "Рыбка",                 "Морские"),
+    ("domik-s-truboy",      "path393", "Домик с трубой",        "Сказка"),
+    ("babochka-krapivnitsa", "path372", "Бабочка-крапивница",   "Сказка"),
+    ("snegovik-v-shlyape",  "path35",  "Снеговик в шляпе",      "Сказка"),
+    ("snegovik-v-kolpake",  "path509", "Снеговик в колпаке",    "Сказка"),
+    ("tulpan-s-listikami",  "path310", "Тюльпан с листиками",   "Растения"),
+    ("tulpan-ostrolist",    "path473", "Тюльпан-остролист",     "Растения"),
+    ("tulpan-stroynyy",     "path294", "Тюльпан стройный",      "Растения"),
+    ("tulpan-korona",       "path416", "Тюльпан-корона",        "Растения"),
+    ("tulpan-zubchatyy",    "path406", "Тюльпан зубчатый",      "Растения"),
+]
+
 
 def get_d(pid):
     t = open(SVG, encoding="utf-8").read()
@@ -151,35 +186,62 @@ def flatten_cmds(cmds, step=0.25):
     return [[round(x, 2), round(y, 2)] for x, y in pts]
 
 
+def build_entry(slug, pid, oi, cav_idx, name, cat, out):
+    d = get_d(pid)
+    path = parse_path(d)
+    subs = path.continuous_subpaths()
+    allc = [sub_cmds(s) for s in subs]
+    if oi is None:
+        # авто: внешний = подконтур с максимальной площадью bbox; окна = все остальные (без дублей внешнего)
+        def barea(cm):
+            bx0, by0, bx1, by1 = cmds_bbox(cm)
+            return (bx1 - bx0) * (by1 - by0)
+        areas = [barea(cm) for cm in allc]
+        oi = int(max(range(len(allc)), key=lambda i: areas[i]))
+        ob = cmds_bbox(allc[oi])
+        cav_idx = []
+        seen = []
+        for i, cm in enumerate(allc):
+            if i == oi:
+                continue
+            b = cmds_bbox(cm)
+            if areas[i] >= 0.92 * areas[oi]:
+                continue  # дубль внешнего контура
+            key = tuple(round(v, 0) for v in b)
+            if key in seen:
+                continue
+            seen.append(key)
+            cav_idx.append(i)
+    outer = allc[oi]
+    x0, y0, x1, y1 = cmds_bbox(outer)
+    sc = MM
+    outer_n = norm_cmds(outer, sc, sc, x0, y0)
+    w = round((x1 - x0) * sc, 2); h = round((y1 - y0) * sc, 2)
+    cavs_n = [norm_cmds(allc[i], sc, sc, x0, y0) for i in cav_idx]
+    # sanity: cavities must lie inside outer bbox (within 0..w / 0..h)
+    for i, cv in zip(cav_idx, cavs_n):
+        bx0, by0, bx1, by1 = cmds_bbox(cv)
+        ok = bx0 >= -0.6 and by0 >= -0.6 and bx1 <= w + 0.6 and by1 <= h + 0.6
+        if not ok:
+            print("  WARNING cavity %d of %s outside outer bbox: %.1f..%.1f x %.1f..%.1f (w=%.1f h=%.1f)" % (i, slug, bx0, bx1, by0, by1, w, h))
+    entry = {
+        "pathid": pid, "name": name, "category": cat,
+        "w": w, "h": h,
+        "outer": outer_n, "cavs": cavs_n,
+        "pts": flatten_cmds(outer_n), "cavs_pts": [flatten_cmds(c) for c in cavs_n],
+    }
+    out[slug] = entry
+    nC = sum(1 for c in outer_n + [x for cv in cavs_n for x in cv] if c[0] == "C")
+    nL = sum(1 for c in outer_n + [x for cv in cavs_n for x in cv] if c[0] == "L")
+    print("%-22s %-9s %6.2f x %6.2f  cavs=%d  C=%d L=%d  pts=%d" % (slug, pid, w, h, len(cavs_n), nC, nL, len(entry["pts"])))
+
+
 def main():
     out = {}
     for slug, pid, oi, cav_idx, name, cat in ITEMS:
-        d = get_d(pid)
-        path = parse_path(d)
-        subs = path.continuous_subpaths()
-        allc = [sub_cmds(s) for s in subs]
-        outer = allc[oi]
-        x0, y0, x1, y1 = cmds_bbox(outer)
-        sc = MM
-        outer_n = norm_cmds(outer, sc, sc, x0, y0)
-        w = round((x1 - x0) * sc, 2); h = round((y1 - y0) * sc, 2)
-        cavs_n = [norm_cmds(allc[i], sc, sc, x0, y0) for i in cav_idx]
-        # sanity: cavities must lie inside outer bbox (within 0..w / 0..h)
-        for i, cv in zip(cav_idx, cavs_n):
-            bx0, by0, bx1, by1 = cmds_bbox(cv)
-            ok = bx0 >= -0.6 and by0 >= -0.6 and bx1 <= w + 0.6 and by1 <= h + 0.6
-            if not ok:
-                print("  WARNING cavity %d of %s outside outer bbox: %.1f..%.1f x %.1f..%.1f (w=%.1f h=%.1f)" % (i, slug, bx0, bx1, by0, by1, w, h))
-        entry = {
-            "pathid": pid, "name": name, "category": cat,
-            "w": w, "h": h,
-            "outer": outer_n, "cavs": cavs_n,
-            "pts": flatten_cmds(outer_n), "cavs_pts": [flatten_cmds(c) for c in cavs_n],
-        }
-        out[slug] = entry
-        nC = sum(1 for c in outer_n + [x for cv in cavs_n for x in cv] if c[0] == "C")
-        nL = sum(1 for c in outer_n + [x for cv in cavs_n for x in cv] if c[0] == "L")
-        print("%-15s %-9s %6.2f x %6.2f  cavs=%d  C=%d L=%d  pts=%d" % (slug, pid, w, h, len(cavs_n), nC, nL, len(entry["pts"])))
+        build_entry(slug, pid, oi, cav_idx, name, cat, out)
+    for slug, pid, name, cat in ITEMS_AUTO:
+        build_entry(slug, pid, None, None, name, cat, out)
     dst = os.path.join(DATA, "new2023_pieces.json")
     json.dump(out, open(dst, "w", encoding="utf-8"), ensure_ascii=False)
     print("saved", dst, round(os.path.getsize(dst) / 1024, 1), "KB")

@@ -529,10 +529,18 @@ def render_size(geom, item, seed):
     return np.asarray(pil, dtype=np.uint8)
 
 def render_back(geom, item, seed):
+    """Вид сзади: тот же контур, но зеркально отражённый по горизонтали
+    (с обратной стороны фигурка выглядит зеркально, а не так же, как спереди)."""
     bg0 = wood_bg(S, seed + 77, dark=False)
     img = bg0.copy()
     sc, ox, oy = make_transform(geom["poly"], S, S * 0.62, S * 0.62, 0.50, 0.52)
-    outer_px = xf(geom["poly"], sc, ox, oy)
+    bminx, bminy, bmaxx, bmaxy = geom["poly"].bounds
+    cxp = ox + (bminx + bmaxx) / 2.0 * sc
+    def flipx(pts):
+        q = np.array(pts, dtype=np.float64, copy=True)
+        q[:, 0] = 2.0 * cxp - q[:, 0]
+        return q
+    outer_px = flipx(xf(geom["poly"], sc, ox, oy))
     outer_mask = poly_mask(outer_px)
 
     img = add_shadow(img, outer_mask, 8, 24, 28, 0.42, (60, 40, 20))
@@ -543,7 +551,7 @@ def render_back(geom, item, seed):
     # engraved line showing where the back of the rim / crossbars is (decorative)
     tmp = np.zeros((S, S), np.uint8)
     for rim_px in cavs_px_xf(geom, sc, ox, oy):
-        cv2.polylines(tmp, [np.round(rim_px * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
+        cv2.polylines(tmp, [np.round(flipx(rim_px) * 16).astype(np.int32)], True, 255, 2, cv2.LINE_AA, shift=4)
     tf = cv2.GaussianBlur(tmp.astype(np.float32) / 255.0, (0, 0), 0.8)
     img *= (1.0 - 0.22 * tf[..., None])
     ol = np.zeros((S, S), np.uint8)
@@ -553,7 +561,7 @@ def render_back(geom, item, seed):
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     rad = ((xx / S - 0.5) ** 2 + (yy / S - 0.5) ** 2) / 0.5
     img *= (1 - 0.14 * rad[..., None])
-    hp = holes_px(geom.get("holes"), sc, ox, oy)
+    hp = [(2.0 * cxp - x, y, r) for (x, y, r) in holes_px(geom.get("holes"), sc, ox, oy)]
     img = punch_holes_table(img, bg0, hp)
 
     pil = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
