@@ -193,9 +193,9 @@ body.intro-open{overflow:hidden}
   background-repeat:no-repeat;background-position:right 14px center;
 }
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(222px,1fr));gap:18px}
-.card{position:relative;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-card);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow-sm);transition:transform .18s ease, box-shadow .18s ease, border-color .18s;cursor:pointer}
-.card:hover{transform:translateY(-4px);box-shadow:var(--shadow-md);border-color:rgba(184,92,43,.28)}
-.card:active{transform:translateY(-1px) scale(.99)}
+.card{position:relative;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-card);overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow-sm);transition:box-shadow .18s ease, border-color .18s;cursor:pointer}
+/* карточка не сдвигается при наведении/нажатии — кнопка-корзинка остаётся на месте, по ней легко попасть повторно */
+.card:hover{box-shadow:var(--shadow-md);border-color:rgba(184,92,43,.28)}
 .card-img{position:relative;aspect-ratio:1/1;background:#e7d7c1;overflow:hidden}
 .card-img-link{display:block;width:100%;height:100%}
 .card-img img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
@@ -219,10 +219,11 @@ body.intro-open{overflow:hidden}
   -webkit-tap-highlight-color:transparent;box-shadow:0 1px 4px rgba(74,48,22,.10);
 }
 .card-cart-body{position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:2}
-.card-cart-body:active{transform:translateY(-50%) scale(.94)}
 .card-cart svg{display:block;width:15px;height:15px;transition:transform .14s ease}
 .card-cart:hover{background:var(--accent-soft);border-color:rgba(184,92,43,.7)}
-.card-cart:active{transform:scale(.94)}
+/* при нажатии кнопка не прыгает и не сжимается, а чуть подрастает: на 10% шире и на 5% выше */
+.card-cart:active{transform:scale(1.10, 1.05);box-shadow:0 3px 9px rgba(74,48,22,.18)}
+.card-cart-body:active{transform:translateY(-50%) scale(1.10, 1.05)}
 .card-cart.has{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 2px 7px rgba(184,92,43,.35)}
 .card-cart.has:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
 .card-cart-num{

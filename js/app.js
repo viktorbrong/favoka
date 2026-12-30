@@ -1055,6 +1055,7 @@
       if (!_wrongVoice) {
         _wrongVoice = new Audio("audio/wrong-password.mp3");
         _wrongVoice.preload = "auto";
+        _wrongVoice.volume = 0.8;   // на 20% потише
         try { _wrongVoice.load(); } catch (e) {}
       }
     } catch (e) {}
@@ -1063,13 +1064,14 @@
     try {
       if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
       var u = new SpeechSynthesisUtterance("Пароль введён неправильно");
-      u.lang = "ru-RU"; u.rate = 0.95; u.pitch = 1.1; u.volume = 1;
+      u.lang = "ru-RU"; u.rate = 0.95; u.pitch = 1.1; u.volume = 0.8;
       var v = pickRuVoice(); if (v) { u.voice = v; if (v.lang) u.lang = v.lang; }
       window.speechSynthesis.cancel();
       setTimeout(function () { try { window.speechSynthesis.speak(u); } catch (e) {} }, 40);
     } catch (e) {}
   }
-  function sayWrongPassword() {
+  var _sayTimer = null;
+  function speakWrongNow() {
     try {
       preloadWrongVoice();
       if (_wrongVoice) {
@@ -1080,6 +1082,14 @@
       }
     } catch (e1) {}
     sayWrongPasswordFallback();
+  }
+  // delayMs — пауза после дребезжащего звука, прежде чем женский голос скажет фразу
+  function sayWrongPassword(delayMs) {
+    var wait = typeof delayMs === "number" ? delayMs : 0;
+    if (_sayTimer) { clearTimeout(_sayTimer); _sayTimer = null; }
+    try { if (_wrongVoice) _wrongVoice.pause(); } catch (e) {}
+    if (wait > 0) _sayTimer = setTimeout(function () { _sayTimer = null; speakWrongNow(); }, wait);
+    else speakWrongNow();
   }
 
   // «полустеклянный» звук появления мозаики (~3 с): шумовой «вууш» + россыпь стеклянных
@@ -1339,7 +1349,7 @@
         if (!BY_SLUG[slug]) return;
         incFromCard(slug);
         var svg = cartBtn.querySelector("svg");
-        if (svg) { svg.style.transform = "scale(1.25)"; setTimeout(function () { svg.style.transform = ""; }, 140); }
+        if (svg) { svg.style.transform = "scale(1.15)"; setTimeout(function () { svg.style.transform = ""; }, 140); }
         return;
       }
       // клик по самой карточке (мимо ссылок и кнопки) — открыть карточку товара
@@ -1412,6 +1422,7 @@
       e.preventDefault();
       var v = normalizePass(input.value);
       if (v !== "" && ALLOWED_PASSWORDS.indexOf(v) !== -1) {
+        if (_sayTimer) { clearTimeout(_sayTimer); _sayTimer = null; }   // отменить отложенную фразу, если она ещё не сказана
         try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e0) {}
         grantAccess();
         startApp(true);
@@ -1422,7 +1433,8 @@
         var card = form.closest(".lock-card");
         if (card) { card.classList.remove("shake"); void card.offsetWidth; card.classList.add("shake"); }
         playErrorBuzz();       // дребезжащее «тр-р»
-        sayWrongPassword();    // женским голосом: «Пароль введён неправильно»
+        // пауза (~0,9 с) после звука — и только потом женский голос: «Пароль введён неправильно»
+        sayWrongPassword(900);
       }
     });
     input.addEventListener("input", function () { if (err) err.hidden = true; });
