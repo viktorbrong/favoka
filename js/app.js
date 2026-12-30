@@ -12,6 +12,19 @@
 
   var CART_KEY = "favoka_cart_v2";
   var ORDER_KEY = "favoka_last_order_v1";
+  // «крестики» удаления на карточках «Других формочек» (Экстра): работают только сегодня до 24:00
+  var BAN_KEY = "favoka_extra_banned_v1";
+  var BAN_DEADLINE = new Date(2026, 11, 31, 0, 0, 0).getTime();   // 31 декабря 2026, 00:00 по местному времени
+  var RELAY_BASE = String(CFG.relayUrl || "https://favoka-orders-relay.netlify.app/api/orders").replace(/\/api\/orders\/?$/, "");
+  var BAN_URL = RELAY_BASE + "/api/bans";
+  function loadBanned() {
+    try {
+      var a = JSON.parse(localStorage.getItem(BAN_KEY) || "[]");
+      return Array.isArray(a) ? a.filter(function (s) { return typeof s === "string"; }) : [];
+    } catch (e) { return []; }
+  }
+  function banActive() { return Date.now() < BAN_DEADLINE; }
+  function isBannedExtra(slug) { return state.bannedExtras.indexOf(slug) !== -1; }
   var CAPTIONS = ["С мозаикой", "Пустая форма", "Размеры", "Вид сзади"];
   var CUSTOMER = CFG.customer || {};
   var DEFAULT_COMMENT = CUSTOMER.comment != null ? String(CUSTOMER.comment) : "";
@@ -36,7 +49,9 @@
     cardImg: 0,          // какое фото показывать на карточках каталога (0..3), меняется кнопкой «Фото»
     extraMode: false,    // открыта страница «Другие формочки» (кнопка «Экстра» / «Прошлое»)
     prevHash: "#/",      // куда вернуться кнопкой «Прошлое»
-    restoreScroll: null
+    restoreScroll: null,
+    bannedExtras: loadBanned(),   // slug-и формочек Экстра, убранных крестиком (в бан)
+    bansChecked: false           // список банов уже запрашивали с relay в этой сессии
   };
   try { state.restoreScroll = Number(sessionStorage.getItem("favoka_cat_scroll") || "") || null; } catch (e) {}
 
@@ -116,6 +131,7 @@
     var q = norm(state.query);
     var src = state.extraMode ? (EXTRA.products || []) : PRODUCTS;
     var list = src.filter(function (p) {
+      if (state.extraMode && isBannedExtra(p.slug)) return false;   // карточка в бане — не показываем
       if (state.category !== "Все" && p.category !== state.category) return false;
       if (q && norm(p.name).indexOf(q) === -1) return false;
       return true;
@@ -187,6 +203,49 @@
     return n;
   }
 
+  // ------------------------------------------------------------ бан формочек Экстра (крестик на карточке)
+  function refreshCatalogKeepScroll() {
+    if (state.view !== "catalog") return;
+    var y = window.scrollY || 0;
+    renderCatalog(state.extraMode);
+    requestAnimationFrame(function () { window.scrollTo(0, y); });
+  }
+  function loadBansFromRelay() {
+    state.bansChecked = true;
+    try {
+      fetch(BAN_URL, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || !Array.isArray(d.banned)) return;
+        var merged = d.banned.slice();
+        state.bannedExtras.forEach(function (s) { if (merged.indexOf(s) === -1) merged.push(s); });
+        var changed = merged.length !== state.bannedExtras.length;
+        state.bannedExtras = merged;
+        try { localStorage.setItem(BAN_KEY, JSON.stringify(merged)); } catch (e) {}
+        if (changed && state.extraMode && state.view === "catalog") refreshCatalogKeepScroll();
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  // нажали крестик на карточке «Других формочек»: карточка уходит в бан (скрывается у всех посетителей)
+  function banExtra(slug) {
+    var p = BY_SLUG[slug];
+    if (!p || !p.extra) return;
+    if (!banActive()) { showToast("Удалять можно было только до 00:00 — время вышло"); refreshCatalogKeepScroll(); return; }
+    if (!isBannedExtra(slug)) state.bannedExtras.push(slug);
+    try { localStorage.setItem(BAN_KEY, JSON.stringify(state.bannedExtras)); } catch (e) {}
+    if (cartQtyOf(slug) > 0) setCartQty(slug, 0);   // и из корзины тоже убрать
+    showToast("Убрано из «Других формочек»: " + p.name + " (" + p.sku + ")");
+    try {
+      fetch(BAN_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug: slug }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && Array.isArray(d.banned)) {
+            state.bannedExtras = d.banned;
+            try { localStorage.setItem(BAN_KEY, JSON.stringify(d.banned)); } catch (e2) {}
+          }
+        }).catch(function () {});
+    } catch (e1) {}
+    refreshCatalogKeepScroll();
+  }
+
   function cardCartBtn(p, inCart, extraClass) {
     return '<button class="card-cart' + (extraClass ? ' ' + extraClass : '') + (inCart > 0 ? ' has' : '') + '" type="button" data-slug="' + p.slug + '" aria-label="' + (inCart > 0 ? 'В корзине ' + inCart + ' шт.: ' : 'Добавить в корзину: ') + esc(p.name) + '" title="ЛКМ — +1 в корзину, ПКМ — −1">' +
       CART_ICON_SVG +
@@ -205,6 +264,9 @@
             '<img src="' + p.imgs[ci] + '" alt="' + esc(p.name) + ' — ' + CAPTIONS[ci] + '" loading="lazy" decoding="async" width="420" height="420">' +
           '</a>' +
           '<span class="sku-chip">Арт. ' + esc(p.sku) + '</span>' +
+          ((state.extraMode && banActive() && !isBannedExtra(p.slug))
+            ? '<button class="card-ban" type="button" data-slug="' + p.slug + '" aria-label="Убрать из «Других формочек»: ' + esc(p.name) + '" title="Убрать из «Других формочек» (в бан)">×</button>'
+            : '') +
           cardCartBtn(p, inCart, 'card-cart-img') +   /* на телефоне — кружок в углу картинки */
         '</div>' +
         '<div class="card-body">' +
@@ -278,7 +340,7 @@
     state.extraMode = wantExtra;
     document.body.setAttribute("data-view", "catalog");
     document.body.setAttribute("data-extra", wantExtra ? "1" : "0");
-    var src = wantExtra ? (EXTRA.products || []) : PRODUCTS;
+    var src = wantExtra ? (EXTRA.products || []).filter(function (p) { return !isBannedExtra(p.slug); }) : PRODUCTS;
     var cats = wantExtra ? (EXTRA.categories || []) : DATA.categories;
     document.title = wantExtra ? "Другие формочки — новогодние формочки для мозаики | Фавока"
                                : "Фавока — формочки из фанеры для мозаики и декора";
@@ -344,6 +406,7 @@
     });
 
     updateExtraBtn();
+    if (wantExtra && !state.bansChecked) loadBansFromRelay();   // подтянуть общий список «забаненных» с relay
     if (modeChanged) {
       window.scrollTo(0, 0);
     } else if (state.restoreScroll != null) {
@@ -383,6 +446,7 @@
   function renderProduct(slug) {
     var p = BY_SLUG[slug];
     if (!p) { location.hash = "#/"; return; }
+    if (p.extra && isBannedExtra(slug)) { location.hash = "#/extra"; return; }   // убранная формочка — на страницу «Другие формочки»
     state.view = "product";
     document.body.setAttribute("data-view", "product");
     state.currentSlug = slug;
@@ -397,7 +461,7 @@
     var thumbs = p.imgs.map(function (src, i) {
       return '<button class="g-thumb' + (i === 0 ? " active" : "") + '" type="button" data-i="' + i + '" aria-label="' + CAPTIONS[i] + '"><img src="' + src + '" alt="" loading="lazy" width="200" height="200"></button>';
     }).join("");
-    var pool = p.extra ? (EXTRA.products || []) : PRODUCTS;
+    var pool = p.extra ? (EXTRA.products || []).filter(function (x) { return !isBannedExtra(x.slug); }) : PRODUCTS;
     var similar = pool.filter(function (x) { return x.category === p.category && x.slug !== p.slug; }).slice(0, 12);
     if (similar.length < 6) {
       pool.forEach(function (x) {
@@ -1190,7 +1254,7 @@
       var x = c * cell + cell / 2, y = r * cell + cell / 2;
       var d = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / maxD;
       var appear = Math.min(1.12, 0.03 + d * 0.6 + Math.random() * 0.24);       // сборка: от центра к краям
-      var vanish = Math.min(2.52, 1.74 + d * 0.58 + Math.random() * 0.24);       // раскрытие: тоже от центра
+      var vanish = Math.min(2.50, 1.70 + d * 0.58 + Math.random() * 0.24);       // раскрытие «штор»: от центра к краям
       tiles.push({ x: x, y: y, col: PAL[(Math.random() * PAL.length) | 0], a: appear, b: vanish, rot: (Math.random() - 0.5) * 1.0, drift: 0.35 + Math.random() * 0.65, white: Math.random() < 0.07 });
     }
     var TOTAL = 3000, start = performance.now(), raf = 0, finished = false;
@@ -1213,23 +1277,29 @@
     function frame(now) {
       if (finished) return;
       var t = (now - start) / 1000;
-      ctx.fillStyle = "#fdfaf4"; ctx.fillRect(0, 0, W, H);   // белый лист
+      // фон прозрачный: под мозаикой ВСЕГДА виден сам сайт (canvas — как занавес поверх страницы)
+      ctx.clearRect(0, 0, W, H);
+      // «белый лист»: в начале непрозрачный, затем (1.55→1.95 с) тает — сайт проявляется под плитками,
+      // а плитки расходятся от центра, как шторы, и мозаика исчезает, открывая страницу
+      var sheetA = t <= 1.55 ? 1 : Math.max(0, 1 - (t - 1.55) / 0.40);
+      sheetA = sheetA * sheetA * (3 - 2 * sheetA);
+      if (sheetA > 0.002) { ctx.fillStyle = "rgba(253,250,244," + sheetA + ")"; ctx.fillRect(0, 0, W, H); }
       var gap = Math.max(1.6, cell * 0.08);
       for (var i = 0; i < tiles.length; i++) {
         var q = tiles[i];
         var pa = (t - q.a) / 0.34;
         if (pa <= 0) continue;
-        var pd = (t - q.b) / 0.42;
+        var pd = (t - q.b) / 0.44;
         if (pd >= 1) continue;
         var sc, al;
         if (pa < 1) { sc = Math.max(0, easeOutBack(pa)); al = Math.min(1, pa * 2.4); } else { sc = 1; al = 1; }
         var dx = 0, dy = 0, rot = 0;
         if (pd > 0) {
-          var e = easeInCubic(pd);
-          sc *= (1 - e); al *= (1 - e);
-          dx = (q.x - cx) * 0.10 * e * q.drift;
-          dy = (q.y - cy) * 0.10 * e * q.drift;
-          rot = q.rot * e;
+          var e = pd * pd * (3 - 2 * pd);   // плавное раскрытие «штор»
+          sc *= (1 - 0.72 * e); al *= (1 - e * e);
+          dx = (q.x - cx) * 0.26 * e * q.drift;   // плитки уходят в стороны от центра
+          dy = (q.y - cy) * 0.05 * e * q.drift;
+          rot = q.rot * e * 0.7;
         }
         if (sc <= 0.002 || al <= 0.002) continue;
         var s = (cell - gap) * sc;
@@ -1249,15 +1319,191 @@
         }
         ctx.restore();
       }
-      // мягкая светлая вуаль, тающая к концу
-      var veil = Math.max(0, 1 - t / 2.9) * 0.10;
-      if (veil > 0.003) { ctx.fillStyle = "rgba(255,252,245," + veil + ")"; ctx.fillRect(0, 0, W, H); }
       if (t < TOTAL / 1000) raf = requestAnimationFrame(frame);
       else finish();
     }
     raf = requestAnimationFrame(frame);
     // страховка: если вкладка была в фоне и кадры не шли — снять оверлей через 3.6 с
     setTimeout(function () { if ((performance.now() - start) >= TOTAL - 40) finish(); }, TOTAL + 600);
+  }
+
+  // ------------------------------------------------------------ сезонная анимация на экране входа
+  // зима — падающие снежинки, весна — солнце, лепестки и бабочки, лето — солнце, зелень и бабочки,
+  // осень — летящие осенние листья. Сезон определяется по текущему месяцу.
+  var _lockSceneRaf = 0, _lockSceneResize = null;
+  function getSeason(d) {
+    var m = (d || new Date()).getMonth();
+    if (m === 11 || m === 0 || m === 1) return "winter";
+    if (m >= 2 && m <= 4) return "spring";
+    if (m >= 5 && m <= 7) return "summer";
+    return "autumn";
+  }
+  function stopLockScene() {
+    if (_lockSceneRaf) { cancelAnimationFrame(_lockSceneRaf); _lockSceneRaf = 0; }
+    if (_lockSceneResize) { window.removeEventListener("resize", _lockSceneResize); _lockSceneResize = null; }
+  }
+  function initLockScene() {
+    var ls = $("#lockScreen"); if (!ls) return;
+    stopLockScene();
+    var cv = $("#lockScene");
+    if (!cv) {
+      cv = document.createElement("canvas"); cv.id = "lockScene"; cv.className = "lock-scene";
+      cv.setAttribute("aria-hidden", "true"); ls.insertBefore(cv, ls.firstChild);
+    }
+    var ctx = cv.getContext("2d");
+    var season = getSeason();
+    var reduce = false; try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+    var W = 0, H = 0, DPR = 1, parts = [], t0 = 0;
+    function rnd(a, b) { return a + Math.random() * (b - a); }
+    function randColor(arr) { return arr[(Math.random() * arr.length) | 0]; }
+
+    function build() {
+      parts = [];
+      var i, n;
+      if (season === "winter") {
+        n = Math.round(Math.min(110, Math.max(46, W * H / 15000)));
+        for (i = 0; i < n; i++) {
+          var cr = Math.random() < 0.16;
+          parts.push({ k: cr ? "crystal" : "flake", x: rnd(0, W), y: rnd(0, H), r: cr ? rnd(5, 11) : rnd(1.4, 4), vy: rnd(16, 50), ph: rnd(0, 6.28), sw: rnd(8, 28), rot: rnd(0, 6.28), vr: rnd(-0.6, 0.6), a: rnd(0.45, 0.95) });
+        }
+      } else if (season === "spring") {
+        n = Math.round(Math.min(70, Math.max(28, W * H / 24000)));
+        for (i = 0; i < n; i++) parts.push({ k: "petal", x: rnd(0, W), y: rnd(0, H), r: rnd(4, 9.5), vy: rnd(22, 52), ph: rnd(0, 6.28), sw: rnd(14, 40), rot: rnd(0, 6.28), vr: rnd(-1.4, 1.4), col: randColor(["#ffc2d1", "#ffb0c4", "#ffe0ea", "#fff3f7", "#f7c9d9"]), a: rnd(0.6, 0.92) });
+        parts.push({ k: "bfly", x: W * 0.2, y: H * 0.62, s: 9, ph: 0.3, ax: W * 0.26, ay: H * 0.08, sp: 0.55, col: "#f39ab8" });
+        parts.push({ k: "bfly", x: W * 0.7, y: H * 0.72, s: 8, ph: 2.1, ax: W * 0.22, ay: H * 0.06, sp: 0.42, col: "#ffc857" });
+        parts.push({ k: "bfly", x: W * 0.45, y: H * 0.3, s: 7, ph: 4.0, ax: W * 0.18, ay: H * 0.09, sp: 0.33, col: "#ffffff" });
+      } else if (season === "summer") {
+        n = Math.round(Math.min(34, Math.max(14, W * H / 42000)));
+        for (i = 0; i < n; i++) parts.push({ k: "leaf", x: rnd(0, W), y: rnd(0, H), r: rnd(7, 15), vy: rnd(18, 46), ph: rnd(0, 6.28), sw: rnd(20, 55), rot: rnd(0, 6.28), vr: rnd(-1.1, 1.1), flipPh: rnd(0, 6.28), col: randColor(["#2e8b3d", "#3fa34d", "#5db85a", "#7cc95b", "#2f7d4f", "#98d46b"]), a: rnd(0.55, 0.9) });
+        for (i = 0; i < 3; i++) parts.push({ k: "bfly", x: W * (0.25 + i * 0.25), y: H * (0.55 + i * 0.08), s: 8 + (i % 2), ph: i * 1.9 + 0.5, ax: W * 0.22, ay: H * 0.08, sp: 0.42 + i * 0.07, col: ["#ffd23f", "#ff9f43", "#fff3b0"][i] });
+        for (i = 0; i < 46; i++) parts.push({ k: "grass", x: rnd(-10, W + 10), h: rnd(26, 78), ph: rnd(0, 6.28), w: rnd(2.2, 4.2), col: randColor(["#2f8f3a", "#3fa34d", "#58b857", "#2b7a3d"]), a: rnd(0.55, 0.9) });
+      } else {
+        n = Math.round(Math.min(60, Math.max(28, W * H / 19000)));
+        for (i = 0; i < n; i++) {
+          var big = Math.random() < 0.3;
+          parts.push({ k: "leaf", x: rnd(0, W), y: rnd(0, H), r: big ? rnd(12, 19) : rnd(6, 11), vy: big ? rnd(46, 82) : rnd(26, 52), ph: rnd(0, 6.28), sw: rnd(26, 64), rot: rnd(0, 6.28), vr: rnd(-1.8, 1.8), flipPh: rnd(0, 6.28), col: randColor(["#d94c16", "#e8682f", "#c9431a", "#e7b25a", "#f0b24a", "#b5651d", "#8c4a1f", "#f4cf8a"]), a: rnd(0.7, 0.95) });
+        }
+      }
+    }
+    function resize() {
+      W = ls.clientWidth || window.innerWidth; H = ls.clientHeight || window.innerHeight;
+      DPR = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      cv.style.width = W + "px"; cv.style.height = H + "px";
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      build();
+    }
+
+    function drawLeaf(c, x, y, s, rot, col, flip, a) {
+      c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(rot); c.scale(Math.max(0.18, Math.abs(flip)) * (flip < 0 ? -1 : 1), 1);
+      c.fillStyle = col;
+      c.beginPath(); c.moveTo(0, -s); c.quadraticCurveTo(s * 0.9, -s * 0.25, 0, s); c.quadraticCurveTo(-s * 0.9, -s * 0.25, 0, -s); c.fill();
+      c.strokeStyle = "rgba(60,30,10,.28)"; c.lineWidth = Math.max(0.7, s * 0.1);
+      c.beginPath(); c.moveTo(0, -s * 0.8); c.lineTo(0, s * 0.85); c.stroke();
+      c.restore();
+    }
+    function drawButterfly(c, x, y, s, col, flap, rot) {
+      c.save(); c.globalAlpha = 0.9; c.translate(x, y); c.rotate(rot);
+      var f = 0.25 + 0.75 * Math.abs(Math.sin(flap));
+      c.fillStyle = col;
+      for (var sgn = -1; sgn <= 1; sgn += 2) {
+        c.save(); c.scale(sgn * f, 1);
+        c.beginPath(); c.ellipse(s * 0.85, -s * 0.35, s * 0.85, s * 0.62, 0.35, 0, 6.283); c.fill();
+        c.beginPath(); c.ellipse(s * 0.62, s * 0.5, s * 0.55, s * 0.45, -0.4, 0, 6.283); c.fill();
+        c.restore();
+      }
+      c.fillStyle = "rgba(60,40,30,.75)"; c.beginPath(); c.ellipse(0, 0, s * 0.13, s * 0.75, 0, 0, 6.283); c.fill();
+      c.restore();
+    }
+    function drawSun(c, x, y, rr, t) {
+      var pulse = 1 + 0.04 * Math.sin(t * 1.6);
+      var g = c.createRadialGradient(x, y, rr * 0.3, x, y, rr * 5.2 * pulse);
+      g.addColorStop(0, "rgba(255,226,120,.62)"); g.addColorStop(0.35, "rgba(255,225,130,.28)"); g.addColorStop(1, "rgba(255,225,130,0)");
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, rr * 5.2 * pulse, 0, 6.283); c.fill();
+      c.save(); c.translate(x, y); c.rotate(t * 0.12);
+      c.strokeStyle = "rgba(255,206,84,.55)"; c.lineWidth = 3; c.lineCap = "round";
+      for (var i = 0; i < 12; i++) {
+        var a = i * Math.PI / 6, l1 = rr * 1.35, l2 = rr * (i % 2 ? 1.8 : 2.15) * pulse;
+        c.beginPath(); c.moveTo(Math.cos(a) * l1, Math.sin(a) * l1); c.lineTo(Math.cos(a) * l2, Math.sin(a) * l2); c.stroke();
+      }
+      c.restore();
+      c.fillStyle = "#ffe27a"; c.beginPath(); c.arc(x, y, rr * pulse, 0, 6.283); c.fill();
+      c.fillStyle = "rgba(255,255,255,.35)"; c.beginPath(); c.arc(x - rr * 0.25, y - rr * 0.25, rr * 0.45, 0, 6.283); c.fill();
+    }
+
+    function draw(t, dt) {
+      ctx.clearRect(0, 0, W, H);
+      var i, p, cyc;
+      // лёгкая сезонная дымка
+      var wg = ctx.createLinearGradient(0, 0, 0, H);
+      if (season === "winter") { wg.addColorStop(0, "rgba(205,225,245,.20)"); wg.addColorStop(1, "rgba(235,242,250,.10)"); }
+      else if (season === "spring") { wg.addColorStop(0, "rgba(255,225,236,.26)"); wg.addColorStop(1, "rgba(205,235,190,.24)"); }
+      else if (season === "summer") { wg.addColorStop(0, "rgba(255,240,180,.24)"); wg.addColorStop(1, "rgba(170,225,140,.26)"); }
+      else { wg.addColorStop(0, "rgba(255,214,160,.20)"); wg.addColorStop(1, "rgba(232,160,80,.24)"); }
+      ctx.fillStyle = wg; ctx.fillRect(0, 0, W, H);
+
+      if (season === "spring") drawSun(ctx, W - Math.min(110, W * 0.13), Math.max(86, H * 0.12), 30, t);
+      if (season === "summer") drawSun(ctx, Math.min(110, W * 0.13), Math.max(86, H * 0.12), 34, t);
+
+      for (i = 0; i < parts.length; i++) {
+        p = parts[i];
+        if (p.k === "flake" || p.k === "crystal" || p.k === "petal" || p.k === "leaf") {
+          if (dt > 0) {
+            p.y += p.vy * dt;
+            p.x += Math.sin(t * 0.9 + p.ph) * p.sw * dt;
+            if (p.rot != null) p.rot += (p.vr || 0) * dt;
+            if (p.y > H + 24) { p.y = -24; p.x = rnd(-10, W + 10); }
+            if (p.x < -40) p.x = W + 30; else if (p.x > W + 40) p.x = -30;
+          }
+          if (p.k === "flake") {
+            ctx.globalAlpha = p.a; ctx.fillStyle = "#ffffff";
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+            ctx.globalAlpha = 1;
+          } else if (p.k === "crystal") {
+            ctx.save(); ctx.globalAlpha = p.a; ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+            ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = Math.max(1.2, p.r * 0.16); ctx.lineCap = "round";
+            for (var k = 0; k < 6; k++) {
+              var a2 = k * Math.PI / 3;
+              var ex = Math.cos(a2) * p.r, ey = Math.sin(a2) * p.r;
+              ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ex, ey); ctx.stroke();
+              for (var sgn = -1; sgn <= 1; sgn += 2) {
+                var ba = a2 + sgn * 0.9, bx = ex * 0.62, by = ey * 0.62;
+                ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(ba) * p.r * 0.3, by + Math.sin(ba) * p.r * 0.3); ctx.stroke();
+              }
+            }
+            ctx.restore();
+          } else if (p.k === "petal") {
+            ctx.save(); ctx.globalAlpha = p.a; ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+            ctx.fillStyle = p.col; ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.58, 0, 0, 6.283); ctx.fill();
+            ctx.restore();
+          } else { // leaf
+            var fl = Math.cos(t * (p.k === "leaf" ? 1.9 : 1.6) + p.flipPh);
+            drawLeaf(ctx, p.x, p.y, p.r, p.rot, p.col, fl, p.a);
+          }
+        } else if (p.k === "bfly") {
+          if (dt > 0) { p.ph += p.sp * dt; }
+          var bx2 = p.x + Math.sin(p.ph) * p.ax, by2 = p.y + Math.cos(p.ph * 1.7) * p.ay;
+          drawButterfly(ctx, bx2, by2, p.s, p.col, t * 11 + i * 1.3, Math.sin(p.ph) * 0.4);
+        } else if (p.k === "grass") {
+          ctx.save(); ctx.globalAlpha = p.a; ctx.strokeStyle = p.col; ctx.lineWidth = p.w; ctx.lineCap = "round";
+          var gx = p.x, gy = H + 4, bend = Math.sin(t * 1.3 + p.ph) * 12 + 5;
+          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + bend * 0.35, gy - p.h * 0.6, gx + bend, gy - p.h); ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+    resize();
+    _lockSceneResize = function () { resize(); if (reduce) draw(0, 0); };
+    window.addEventListener("resize", _lockSceneResize);
+    if (reduce) { draw(0, 0); return; }
+    var last = 0, t = 0;
+    function frame(now) {
+      if (!last) last = now;
+      var dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+      draw(t, dt);
+      _lockSceneRaf = requestAnimationFrame(frame);
+    }
+    _lockSceneRaf = requestAnimationFrame(frame);
   }
 
   // ------------------------------------------------------------ пароль на вход
@@ -1318,6 +1564,7 @@
   }
 
   function startApp(withIntro) {
+    stopLockScene();   // анимация экрана входа больше не нужна
     var ls = $("#lockScreen");
     document.body.classList.remove("locked");
     document.body.classList.remove("unlocking");
@@ -1341,6 +1588,12 @@
     if (appEl) appEl.addEventListener("click", function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
+      var banBtn = t.closest(".card-ban");
+      if (banBtn) {
+        e.preventDefault(); e.stopPropagation();
+        banExtra(banBtn.getAttribute("data-slug"));
+        return;
+      }
       var cartBtn = t.closest(".card-cart");
       if (cartBtn) {
         e.preventDefault(); e.stopPropagation();
@@ -1409,11 +1662,20 @@
     updateBadge();
     window.addEventListener("hashchange", router);
     router();
+    loadBansFromRelay();
+    // в момент дедлайна (31 декабря 00:00) крестики должны исчезнуть сами
+    var msToDeadline = BAN_DEADLINE - Date.now();
+    if (msToDeadline > 0 && msToDeadline < 2147483000) {
+      setTimeout(function () {
+        if (state.extraMode && state.view === "catalog") refreshCatalogKeepScroll();
+      }, msToDeadline + 300);
+    }
     var lockBtn = $("#lockSite"); if (lockBtn) lockBtn.addEventListener("click", lockSite);
   }
   function initLock() {
     var form = $("#lockForm"), input = $("#lockInput"), err = $("#lockError");
     if (!form || !input) { startApp(); return; }
+    initLockScene();   // сезонная анимация вокруг окна входа (снежинки / лепестки / зелень / листья)
     // заранее загружаем запись голоса (и на всякий случай будим список голосов браузера)
     preloadWrongVoice();
     try { if (window.speechSynthesis) { window.speechSynthesis.getVoices(); } } catch (e) {}

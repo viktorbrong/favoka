@@ -59,14 +59,17 @@ a{color:inherit;text-decoration:none}
 body.locked{overflow:hidden}
 body.locked .topbar,body.locked .app,body.locked .footer,body.locked .drawer,body.locked .overlay,body.locked .toast{display:none !important}
 .lock-screen{
-  display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center;padding:22px;
+  display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center;padding:22px;overflow:hidden;
   background:
     radial-gradient(900px 500px at 80% 0%, rgba(226,196,152,.55), transparent 65%),
     radial-gradient(700px 420px at 0% 100%, rgba(236,214,184,.6), transparent 60%),
     var(--bg);
 }
 body.locked .lock-screen{display:flex}
+/* сезонная анимация на фоне экрана входа (рисуется на canvas, за окном входа) */
+.lock-scene{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:0}
 .lock-card{
+  position:relative;z-index:1;
   width:min(420px,100%);background:var(--card);border:1px solid var(--line);border-radius:28px;padding:34px 28px 28px;
   text-align:center;box-shadow:0 26px 70px rgba(70,45,20,.20);
 }
@@ -83,7 +86,7 @@ body.locked .lock-screen{display:flex}
 .lock-card.shake{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
 @keyframes shake{0%,100%{transform:translateX(0) rotate(0)}15%{transform:translateX(-11px) rotate(-1.1deg)}30%{transform:translateX(11px) rotate(1.1deg)}45%{transform:translateX(-8px) rotate(-.8deg)}60%{transform:translateX(8px) rotate(.8deg)}75%{transform:translateX(-4px) rotate(-.35deg)}}
 /* «мозаика из белого листа» при входе (рисуется на canvas, ~3 с) */
-.mosaic-intro{position:fixed;inset:0;z-index:300;background:#fdfaf4;overflow:hidden}
+.mosaic-intro{position:fixed;inset:0;z-index:300;background:transparent;overflow:hidden}
 .mosaic-intro canvas{display:block;width:100%;height:100%}
 body.intro-open{overflow:hidden}
 .footer-lock{margin-top:10px;background:none;border:0;padding:0;color:#b7a58e;font-size:12.5px;text-decoration:underline;cursor:pointer}
@@ -237,6 +240,17 @@ body.intro-open{overflow:hidden}
 .card-cart-num.pop{animation:numPop .26s ease}
 @keyframes numPop{0%{transform:scale(1)}45%{transform:scale(1.45)}100%{transform:scale(1)}}
 .card-cart-img{display:none}
+/* крестик «в бан» на карточках раздела «Другие формочки» (виден только до дедлайна) */
+.card-ban{
+  position:absolute;top:8px;right:8px;z-index:4;width:28px;height:28px;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,250,242,.94);border:1px solid rgba(180,60,40,.38);color:#c0392b;
+  font-size:19px;font-weight:700;line-height:1;cursor:pointer;
+  box-shadow:0 2px 7px rgba(40,25,10,.22);-webkit-tap-highlight-color:transparent;
+  transition:background .15s,color .15s,border-color .15s,transform .12s;
+}
+.card-ban:hover{background:#c0392b;border-color:#c0392b;color:#fff}
+.card-ban:active{transform:scale(1.12,1.12)}
 .card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--ink-mute);margin-top:auto;padding-top:4px}
 .card-meta .thick{white-space:nowrap}
 .empty-state{grid-column:1/-1;text-align:center;padding:56px 16px;color:var(--ink-soft)}
@@ -537,6 +551,7 @@ a.btn-primary{text-decoration:none}
   .card-meta .size{white-space:nowrap}
   /* артикул на фото — в 1,5 раза меньше, чтобы почти не перекрывать картинку */
   .sku-chip{font-size:7.5px;padding:2px 5px;top:5px;left:5px;line-height:1.25;letter-spacing:.02em;box-shadow:0 1px 4px rgba(40,25,10,.12)}
+  .card-ban{top:4px;right:4px;width:24px;height:24px;font-size:16px}
   .cat-head{margin:2px 0 8px}
   .cat-head h1{font-size:23px;margin-bottom:0}
   .cat-head p{display:none}

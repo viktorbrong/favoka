@@ -63,8 +63,8 @@ if os.path.exists(extra_cat_path):
         p["layer"] = 4
         p["extra"] = True
         ex_products.append(p)
-    EX_ORDER = ["Шары", "Снежинки", "Ёлочки", "Снеговики", "Звёзды", "Колокольчики и свечи",
-                "Подарки и сладости", "Варежки и шапки", "Сказочные герои", "Зимние сюжеты"]
+    EX_ORDER = ["Ёлочки", "Шары", "Снежинки", "Звёзды", "Колокольчики и свечи", "Снеговики",
+                "Сказочные герои", "Звери и птицы", "Подарки и сладости", "Варежки и шапки", "Зимние сюжеты"]
     present = set(p["category"] for p in ex_products)
     ex_cats = [c for c in EX_ORDER if c in present] + sorted(present - set(EX_ORDER))
     exdata = {"categories": ex_cats, "products": ex_products}
